@@ -112,6 +112,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.iamthebarrow.nibtexa.R
@@ -168,6 +170,7 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     val p = Nib.palette
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.settled() }
     // The booklet an export or a dialog is for; null means the open one.
     var target by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
@@ -259,7 +262,7 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
             }
             Screen.BOOKLET -> {
                 BackHandler(onBack = viewModel::closeBooklet)
-                BookletView(state, viewModel, exports, onRename = { renaming = state.bookletId })
+                BookletView(state, viewModel, exports, onRename = { renaming = state.bookletId }, onBackup = { choosingBackup = true })
             }
         }
         }
@@ -327,6 +330,7 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
             onDismiss = { choosingBackup = false },
         )
     }
+    state.crashNotice?.let { CrashDialog(it, viewModel) }
     state.restorePrompt?.let { RestoreDialog(it, onRestore = viewModel::confirmRestore, onDismiss = viewModel::cancelRestore) }
     if (state.askMobileDownload) {
         AlertDialog(
@@ -395,8 +399,10 @@ private fun Toast(text: String, progress: Boolean, onClick: (() -> Unit)? = null
 private class Exports(val choose: (String?) -> Unit, val save: (ExportFormat, String?) -> Unit)
 
 @Composable
-private fun BookletView(state: NotebookUiState, viewModel: NotebookViewModel, exports: Exports, onRename: () -> Unit) {
+private fun BookletView(state: NotebookUiState, viewModel: NotebookViewModel, exports: Exports, onRename: () -> Unit, onBackup: () -> Unit) {
     val p = Nib.palette
+    // A page that crashed the app isn't drawn, nor its results (Phase 38).
+    val resultsOpen = state.resultsOpen && !state.pageHeld
     var pagesOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TopBar(state, viewModel, exports, onRename)
@@ -407,11 +413,11 @@ private fun BookletView(state: NotebookUiState, viewModel: NotebookViewModel, ex
             val areaWidth = maxWidth
             val areaHeight = maxHeight
             val sheetHeight = maxHeight * SHEET_FRACTION
-            val panel by animateDpAsState(if (state.resultsOpen && !state.readingMode) (if (bottomPanel) sheetHeight else RESULTS_WIDTH.dp) else 0.dp, spring(stiffness = Spring.StiffnessMediumLow), label = "panel room")
+            val panel by animateDpAsState(if (resultsOpen && !state.readingMode) (if (bottomPanel) sheetHeight else RESULTS_WIDTH.dp) else 0.dp, spring(stiffness = Spring.StiffnessMediumLow), label = "panel room")
             // Where a paste can be seen (Phase 26).
             SideEffect { viewModel.setViewport((areaWidth - (if (bottomPanel) 0.dp else panel)).value, (areaHeight - (if (bottomPanel) panel else 0.dp)).value) }
             // The page and the reading view fade into each other.
-            Crossfade(state.readingMode, animationSpec = tween(SCREEN_MS), label = "reading") { reading ->
+            if (state.pageHeld) HeldPage(state, viewModel, onBackup) else Crossfade(state.readingMode, animationSpec = tween(SCREEN_MS), label = "reading") { reading ->
             if (reading) {
                 // Numbers count through the booklet, so the flow is built for every page (Phase 16).
                 val blocks = remember(state.pages, state.page, state.pageIndex, state.mathAlign, state.documentStyle) {
@@ -522,11 +528,11 @@ private fun BookletView(state: NotebookUiState, viewModel: NotebookViewModel, ex
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = !state.resultsOpen && !state.readingMode,
+                    visible = !state.resultsOpen && !state.readingMode && !state.pageHeld,
                     enter = fadeIn() + scaleIn(spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.7f),
                     exit = fadeOut() + scaleOut(targetScale = 0.7f),
                 ) { ResultsButton(state, viewModel) }
-                if (!state.readingMode) ZoomPill(state, viewModel, pageWidth = areaWidth - (if (!bottomPanel) panel else 0.dp), pageHeight = areaHeight - (if (bottomPanel) panel else 0.dp))
+                if (!state.readingMode && !state.pageHeld) ZoomPill(state, viewModel, pageWidth = areaWidth - (if (!bottomPanel) panel else 0.dp), pageHeight = areaHeight - (if (bottomPanel) panel else 0.dp))
                 FloatingPill(
                     icon = NibIcons.Pages,
                     label = stringResource(R.string.page_position, state.pageIndex + 1, state.pageCount),
@@ -536,7 +542,7 @@ private fun BookletView(state: NotebookUiState, viewModel: NotebookViewModel, ex
                 )
             }
             androidx.compose.animation.AnimatedVisibility(
-                visible = state.resultsOpen && !state.readingMode && bottomPanel,
+                visible = resultsOpen && !state.readingMode && bottomPanel,
                 enter = slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(),
                 exit = slideOutVertically(tween(SCREEN_MS)) { it } + fadeOut(tween(SCREEN_MS)),
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -544,7 +550,7 @@ private fun BookletView(state: NotebookUiState, viewModel: NotebookViewModel, ex
                 ResultsPanel(state, viewModel, Modifier.fillMaxWidth().height(sheetHeight))
             }
             androidx.compose.animation.AnimatedVisibility(
-                visible = state.resultsOpen && !state.readingMode && !bottomPanel,
+                visible = resultsOpen && !state.readingMode && !bottomPanel,
                 enter = slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(),
                 exit = slideOutHorizontally(tween(SCREEN_MS)) { it } + fadeOut(tween(SCREEN_MS)),
                 modifier = Modifier.align(Alignment.CenterEnd),
@@ -618,13 +624,13 @@ private fun TopBar(state: NotebookUiState, viewModel: NotebookViewModel, exports
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.insert_picture)) },
                 onClick = { close(); pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                enabled = state.loaded,
+                enabled = state.loaded && !state.pageHeld,
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.clipboard)) },
                 leadingIcon = { Icon(NibIcons.Clipboard, contentDescription = null) },
                 onClick = { close(); viewModel.setClipboardOpen(true) },
-                enabled = state.loaded && !state.readingMode,
+                enabled = state.loaded && !state.readingMode && !state.pageHeld,
             )
             DropdownMenuItem(text = { Text(stringResource(R.string.cover_layout)) }, onClick = { close(); coverDialog = true })
             DropdownMenuItem(
@@ -632,8 +638,8 @@ private fun TopBar(state: NotebookUiState, viewModel: NotebookViewModel, exports
                 leadingIcon = { Icon(NibIcons.Sync, contentDescription = null) },
                 onClick = { close(); viewModel.whenSaved { id -> context.startActivity(SyncActivity.intent(context, id)) } },
             )
-            DropdownMenuItem(text = { Text(stringResource(R.string.page_layout)) }, onClick = { close(); pageLayout = true })
-            DropdownMenuItem(text = { Text(stringResource(R.string.clear_page)) }, onClick = { close(); viewModel.clearInk() }, enabled = state.page.ink.strokes.isNotEmpty())
+            DropdownMenuItem(text = { Text(stringResource(R.string.page_layout)) }, onClick = { close(); pageLayout = true }, enabled = !state.pageHeld)
+            DropdownMenuItem(text = { Text(stringResource(R.string.clear_page)) }, onClick = { close(); viewModel.clearInk() }, enabled = state.page.ink.strokes.isNotEmpty() && !state.pageHeld)
             HorizontalDivider()
         }
     }
@@ -1110,7 +1116,8 @@ private fun PageOverview(state: NotebookUiState, viewModel: NotebookViewModel, o
                     val shape = RoundedCornerShape(8.dp)
                     Column(Modifier.animateItem(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         PageThumbnail(
-                            page,
+                            // A held page's place is kept, empty (Phase 38).
+                            if (page.id in state.heldPages) Page(page.id) else page,
                             state.sheet,
                             Modifier.fillMaxWidth().aspectRatio(state.sheet.aspect()).clip(shape)
                                 .border(if (current) 3.dp else 1.dp, if (current) p.primary else p.line, shape)

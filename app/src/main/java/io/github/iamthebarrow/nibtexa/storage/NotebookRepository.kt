@@ -384,6 +384,15 @@ class NotebookRepository(
         storedStrokes.remove(pageId)
     }
 
+    /**
+     * Moves the page into a new booklet called [title], set up like the one it leaves, and renumbers [remaining] as [deletePage] does
+     * (Phase 38). The page is not read, so one that can't be opened moves too. Pending saves must be written first.
+     */
+    suspend fun movePageToNewBooklet(bookletId: String, pageId: String, remaining: List<String>, title: String) = mutex.withLock {
+        val source = dao.booklet(bookletId) ?: return@withLock
+        dao.movePage(pageId, source.copy(id = "b-${newId()}", title = title, updatedAt = now(), createdAt = now()), bookletId, remaining)
+    }
+
     /** Stores how [pageId] is shown, without counting it as an edit (Phase 17). */
     suspend fun setPageView(pageId: String, view: PageView?) = mutex.withLock {
         dao.setPageView(pageId, view?.scale, view?.left, view?.top)

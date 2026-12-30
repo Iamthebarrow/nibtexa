@@ -1,5 +1,6 @@
 package io.github.iamthebarrow.nibtexa.notebook
 
+import android.util.Log
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +59,7 @@ fun PageThumbnail(page: Page, sheet: Sheet, modifier: Modifier = Modifier) {
     }
     val typed = remember(page.regions) { page.regions.filter { it.typed } }
     // Graphs (Phase 25), worked out once, with few points: they are small here.
-    val graphs = remember(typed) { typed.mapNotNull { r -> r.graph?.let { r.id to GraphPlot.of(it, THUMBNAIL_POINTS) } }.toMap() }
+    val graphs = remember(typed) { typed.mapNotNull { r -> r.graph?.let { g -> orNull { r.id to GraphPlot.of(g, THUMBNAIL_POINTS) } } }.toMap() }
     val store = (LocalContext.current.applicationContext as NibTeXaApplication).pictures
     val names = remember(page.background, typed) { listOfNotNull(page.background) + typed.mapNotNull { it.picture } }
     val images by produceState(emptyMap<String, ImageBitmap>(), names) {
@@ -97,11 +99,11 @@ fun PageThumbnail(page: Page, sheet: Sheet, modifier: Modifier = Modifier) {
                 val b = r.bounds
                 when {
                     r.picture != null -> Unit
-                    r.graph != null -> drawIntoCanvas {
-                        GraphRenderer.draw(it.nativeCanvas, graphs.getValue(r.id), b, GraphStyle(palette.text.toArgb(), palette.rule.toArgb(), palette.paper.toArgb()))
+                    r.graph != null -> drawSafely {
+                        GraphRenderer.draw(it, graphs[r.id] ?: return@drawSafely, b, GraphStyle(palette.text.toArgb(), palette.rule.toArgb(), palette.paper.toArgb()))
                     }
-                    r.diagram != null -> drawIntoCanvas {
-                        DiagramRenderer.draw(it.nativeCanvas, DiagramGeometry.plot(r.diagram!!), b, palette.text.toArgb())
+                    r.diagram != null -> drawSafely {
+                        DiagramRenderer.draw(it, DiagramGeometry.plot(r.diagram!!), b, palette.text.toArgb())
                     }
                     r.role == RegionRole.MATH -> drawRoundRect(palette.math.copy(alpha = 0.35f), Offset(b.left, b.top), Size(minOf(b.right - b.left, 260f), b.bottom - b.top), CornerRadius(8f))
                     else -> {
@@ -119,6 +121,21 @@ fun PageThumbnail(page: Page, sheet: Sheet, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** Part of a thumbnail that can't be drawn is left out: the library must open whatever is on a page (Phase 38). */
+private inline fun DrawScope.drawSafely(crossinline draw: (android.graphics.Canvas) -> Unit) = drawIntoCanvas {
+    val canvas = it.nativeCanvas
+    val saved = canvas.save()
+    orNull { draw(canvas) }
+    canvas.restoreToCount(saved)
+}
+
+private inline fun <T> orNull(work: () -> T): T? = try {
+    work()
+} catch (e: RuntimeException) {
+    Log.w("PageThumbnail", "Part of a page can't be drawn small", e)
+    null
 }
 
 /** The thumbnail's shape for [sheet]: its width over its height. */

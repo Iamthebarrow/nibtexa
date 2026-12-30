@@ -94,6 +94,7 @@ LaTeX exports with a graph need `pgfplots`, which full TeX distributions and Ove
 - **Automatic backups** go to a folder you choose, at most one a day when the app opens, keeping the newest 3. A tablet where the app isn't opened makes none.
 - **Back up** and **Restore from backup** are in the library's menu. A backup holds booklets, ink, results and pictures, and isn't encrypted.
 - If the notes database is damaged, a copy is kept, and the app says so.
+- If the app crashes while opening a page, it says so at the next start, and doesn't draw that page until you choose **Open the page**. The rest of the booklet works as usual. You can back up first, or move the page to a new booklet. If the library itself was opening, booklets are shown without pictures of their pages until you choose **Show pictures**.
 - Uninstalling the app deletes everything in it, so back up first.
 
 ## Git sync
@@ -107,4 +108,5 @@ GitHub is the only host tested so far.
 - Large libraries and very long booklets haven't been measured on a real tablet.
 - Tablets without Google Play services may not run text recognition.
 - Only English handwriting is set up.
-- A page that crashes the app on opening keeps doing so. A backup can still move the notes.
+- A page that crashes the app later than its first few seconds on screen, or from the page overview, isn't held back.
+- A booklet with something in it that can't be read doesn't open at all, and stops a whole-library backup. The app says so, and a backup of chosen booklets can leave it out.

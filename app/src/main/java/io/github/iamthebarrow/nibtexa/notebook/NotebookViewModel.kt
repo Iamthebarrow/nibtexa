@@ -92,6 +92,7 @@ import io.github.iamthebarrow.nibtexa.ink.InkSurfaceView
 import io.github.iamthebarrow.nibtexa.storage.BookletSummary
 import io.github.iamthebarrow.nibtexa.storage.ClipSummary
 import io.github.iamthebarrow.nibtexa.storage.FolderSummary
+import io.github.iamthebarrow.nibtexa.storage.CrashGuard
 import io.github.iamthebarrow.nibtexa.storage.NotebookDatabase
 import io.github.iamthebarrow.nibtexa.storage.NotebookRepository
 import io.github.iamthebarrow.nibtexa.storage.PictureStore
@@ -145,6 +146,9 @@ enum class Screen { LIBRARY, BOOKLET, TRASH }
 
 /** A checked backup waiting for the user to restore it (Phase 21): the titles in it, and how many are already here. */
 data class RestorePrompt(val titles: List<String>, val existing: Int)
+
+/** The app crashed last time (Phase 38), while opening a page of [bookletTitle], or with null while showing the library. */
+data class CrashNotice(val bookletId: String?, val pageId: String?, val pageNumber: Int, val bookletTitle: String?)
 
 /** A place on page [pageId], in page units, that Paste is offered at. */
 data class PasteOffer(val pageId: String, val x: Float, val y: Float)
@@ -258,7 +262,13 @@ data class NotebookUiState(
     val sheet: Sheet = Sheet(),
     /** The author name on every cover page unless a booklet has its own. */
     val appAuthor: String = "",
+    /** Pages not drawn until the user asks, as the app crashed while opening them (Phase 38). */
+    val heldPages: Set<String> = emptySet(),
+    val crashNotice: CrashNotice? = null,
 ) {
+    /** The open page is not drawn. */
+    val pageHeld: Boolean get() = page.id in heldPages
+
     val canPaste: Boolean get() = clips.isNotEmpty()
 
     /** The kind of pen [pen] writes with. Everything starts as gel, the one pen there used to be. */
@@ -283,6 +293,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     private val services = (application as NibTeXaApplication).services
     private val prefs = application.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val figures = InkFigureRenderer((application as NibTeXaApplication).pictures)
+    private val guard = (application as NibTeXaApplication).crashGuard
     private var booklet: Booklet? = null
     private val pageIds = mutableListOf<String>()
     private val editors = mutableMapOf<String, PageEditor>()
@@ -351,6 +362,10 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     val state: StateFlow<NotebookUiState> = _state.asStateFlow()
 
     init {
+        // Before anything is shown, as that starts a new note (Phase 38).
+        val crash = guard.recover()
+        _state.update { it.copy(heldPages = guard.held) }
+        if (crash != null) sayCrashed(crash) else if (guard.plainCovers) _state.update { it.copy(crashNotice = CrashNotice(null, null, 0, null)) }
         viewModelScope.launch(Dispatchers.IO) {
             val ready = try {
                 services.handwritingPack.isDownloaded()
@@ -452,6 +467,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         opened.pages.forEach { page -> editors.getOrPut(page.id) { PageEditor(page) } }
         prefs.edit().putString(KEY_BOOKLET, opened.id).apply()
         val library = withContext(Dispatchers.IO) { services.repository.library() }
+        opening(pageIndex.coerceIn(0, pageIds.lastIndex))
         _state.update {
             it.copy(
                 screen = Screen.BOOKLET,
@@ -474,6 +490,78 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         fitTypedContent()
         val own = withContext(Dispatchers.IO) { services.repository.ownAuthor(opened.id) }
         _state.update { if (it.bookletId == opened.id) it.copy(bookletAuthor = own) else it }
+    }
+
+    // ---- Opening pages safely (Phase 38) ----------------------------------------------------
+
+    private var settling: Job? = null
+
+    /** Notes that the page at [index] is about to be shown, until it has been on screen for a moment. A held page isn't drawn, so it can't crash. */
+    private fun opening(index: Int) {
+        val pageId = pageIds.getOrNull(index) ?: return
+        if (pageId in guard.held) settled() else guarded(CrashGuard.Opening(booklet?.id, pageId, index + 1))
+    }
+
+    private fun guarded(what: CrashGuard.Opening) {
+        guard.begin(what)
+        settling?.cancel()
+        settling = viewModelScope.launch {
+            delay(SETTLE_MS)
+            guard.settle()
+        }
+    }
+
+    /** What was opening is on screen, or no longer wanted. Also when the app is left, as Android may then close it at any time. */
+    fun settled() {
+        settling?.cancel()
+        guard.settle()
+    }
+
+    override fun onCleared() = settled()
+
+    private fun sayCrashed(what: CrashGuard.Opening) {
+        val id = what.bookletId
+        if (id == null) {
+            _state.update { it.copy(crashNotice = CrashNotice(null, null, 0, null)) }
+            return
+        }
+        viewModelScope.launch {
+            // One that is gone, or in the Trash, needs no word.
+            val title = withContext(Dispatchers.IO) { services.repository.library() }.firstOrNull { it.id == id }?.title ?: return@launch
+            _state.update { it.copy(crashNotice = CrashNotice(id, what.pageId, what.pageNumber, title)) }
+        }
+    }
+
+    fun dismissCrashNotice() = _state.update { it.copy(crashNotice = null) }
+
+    /** To the page the crash notice is about, which says what can be done with it. */
+    fun goToHeldPage() {
+        val notice = _state.value.crashNotice ?: return
+        dismissCrashNotice()
+        openBooklet(notice.bookletId ?: return, landOn = notice.pageId)
+    }
+
+    /** The library's page pictures again, after they were left out. */
+    fun showCovers() {
+        guard.showCovers(true)
+        dismissCrashNotice()
+        viewModelScope.launch { refreshLibrary() }
+    }
+
+    /** Draws the held page after all. If the app crashes again, it is held again. */
+    fun openHeldPage() {
+        val pageId = currentPageId ?: return
+        guard.release(pageId)
+        opening(_state.value.pageIndex)
+        _state.update { it.copy(heldPages = guard.held) }
+        fitTypedContent()
+    }
+
+    /** Moves the held page into a booklet of its own, where it is still held. */
+    fun moveHeldPage() {
+        val index = _state.value.pageIndex
+        val title = text(R.string.held_page_booklet, _state.value.bookletTitle, index + 1)
+        takeOut(index, text(R.string.held_page_moved, title)) { bookletId, pageId, remaining -> services.repository.movePageToNewBooklet(bookletId, pageId, remaining, title) }
     }
 
     private val currentPageId: String? get() = pageIds.getOrNull(_state.value.pageIndex)
@@ -693,7 +781,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
      * where it was written unless typed content has to make room. One undo puts it back.
      */
     private fun fitTypedContent() {
-        if (!marginsApply) return
+        if (!marginsApply || _state.value.pageHeld) return
         val page = editor?.page ?: return
         val area = writingArea(page)
         if (PageFit.typedSpills(page, area, TYPED_TEXT_HEIGHT)) edit(recognize = false) { fitTo(area, TYPED_TEXT_HEIGHT) }
@@ -1516,6 +1604,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
      */
     fun goToRegion(pageIndex: Int, regionId: String) {
         if (pageIndex !in pageIds.indices) return
+        opening(pageIndex)
         _state.update { it.copy(pageIndex = pageIndex, selection = emptySet(), selectedTyped = emptySet(), editingRegionId = null, preview = null, highlightRegion = regionId) }
         fitTypedContent()
         pendingReveal = regionId
@@ -1548,6 +1637,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
     fun goToPage(index: Int) {
         if (index !in pageIds.indices || index == _state.value.pageIndex) return
+        opening(index)
         _state.update { it.copy(pageIndex = index, selection = emptySet(), selectedTyped = emptySet(), editingRegionId = null, preview = null) }
         publish(save = false)
         fitTypedContent()
@@ -1569,7 +1659,10 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
      * Deletes the page at [index] with its ink and regions, once its pending saves are written.
      * Confirmed by the user in the UI: undo does not cover pages. The last page stays.
      */
-    fun deletePage(index: Int) {
+    fun deletePage(index: Int) = takeOut(index, text(R.string.page_deleted, index + 1)) { bookletId, pageId, remaining -> services.repository.deletePage(bookletId, pageId, remaining) }
+
+    /** Takes the page at [index] out of the open booklet, then out of storage with [store], and says [done]. */
+    private fun takeOut(index: Int, done: String, store: suspend (bookletId: String, pageId: String, remaining: List<String>) -> Unit) {
         val b = booklet ?: return
         if (pageIds.size <= 1 || index !in pageIds.indices) return
         val pageId = pageIds[index]
@@ -1585,6 +1678,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             index == current -> index.coerceAtMost(pageIds.lastIndex)
             else -> current
         }
+        if (index == current) opening(next)
         _state.update { it.copy(pageIndex = next, pageCount = pageIds.size, selection = emptySet(), selectedTyped = emptySet(), editingRegionId = null, preview = null) }
         publish(save = false)
         val remaining = pageIds.toList()
@@ -1592,9 +1686,9 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             // Saves already queued carry the old page numbers; they go first.
             val version = _state.value.version
             _state.first { it.savedVersion >= version }
-            withContext(Dispatchers.IO) { services.repository.deletePage(b.id, pageId, remaining) }
+            withContext(Dispatchers.IO) { store(b.id, pageId, remaining) }
             booklet = booklet?.takeIf { it.id == b.id }?.let { it.copy(pages = it.pages.filterNot { p -> p.id == pageId }) }
-            _state.update { it.copy(message = text(R.string.page_deleted, index + 1)) }
+            _state.update { it.copy(message = done) }
             refreshLibrary()
         }
     }
@@ -1647,28 +1741,40 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * Opens a booklet from the library. The one already open is shown as it was left. From a search result ([hit], Phase 28)
-     * it opens at the page and region that matched.
+     * it opens at the page and region that matched; [landOn] is a page to open at without one (Phase 38).
      */
-    fun openBooklet(id: String, hit: SearchHit? = null) {
+    fun openBooklet(id: String, hit: SearchHit? = null, landOn: String? = null) {
         fun land() {
             val index = pageIds.indexOf(hit?.pageId)
             val region = hit?.regionId
             if (index >= 0 && region != null) goToRegion(index, region)
         }
         if (id == booklet?.id) {
+            val index = pageIds.indexOf(landOn).takeIf { it >= 0 } ?: _state.value.pageIndex
+            opening(index)
             _state.update { it.copy(screen = Screen.BOOKLET) }
+            goToPage(index)
             land()
             return
         }
         viewModelScope.launch {
-            val opened = withContext(Dispatchers.IO) { services.repository.loadBooklet(id) } ?: return@launch
-            show(opened, pageIndex = 0)
+            val opened = try {
+                withContext(Dispatchers.IO) { services.repository.loadBooklet(id) } ?: return@launch
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Opening a booklet failed", e)
+                _state.update { it.copy(message = text(R.string.booklet_unreadable)) }
+                return@launch
+            }
+            show(opened, pageIndex = opened.pages.indexOfFirst { it.id == landOn }.coerceAtLeast(0))
             land()
         }
     }
 
     /** Back to the library. The booklet stays loaded (and any recognition keeps running). */
     fun closeBooklet() {
+        settled()
         _state.update { it.copy(screen = Screen.LIBRARY, selection = emptySet(), selectedTyped = emptySet(), editingRegionId = null, preview = null, readingMode = false) }
         viewModelScope.launch { refreshLibrary() }
     }
@@ -1944,14 +2050,26 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     private suspend fun refreshLibrary() {
         val (library, thumbnails) = withContext(Dispatchers.IO) {
             val library = services.repository.library()
-            library to library.mapNotNull { b -> services.repository.firstPage(b.id)?.let { b.id to it } }.toMap()
+            library to if (guard.plainCovers) emptyMap() else library.mapNotNull { b -> thumbnail(b.id)?.let { b.id to it } }.toMap()
         }
         val trash = withContext(Dispatchers.IO) { services.repository.trash() }
         val folders = withContext(Dispatchers.IO) { services.repository.folders() }
         // The open booklet's first page may have edits not on disk yet.
-        val open = booklet?.id?.let { id -> pageIds.firstOrNull()?.let(editors::get)?.page?.let { id to it } }
+        val open = booklet?.id?.let { id -> pageIds.firstOrNull()?.takeIf { it !in guard.held && !guard.plainCovers }?.let(editors::get)?.page?.let { id to it } }
+        // The first pages are drawn small, so one that can't be must not lock the library (Phase 38).
+        if (_state.value.screen == Screen.LIBRARY && (thumbnails.isNotEmpty() || open != null)) guarded(CrashGuard.Opening(null, null))
         _state.update { it.copy(library = library, trash = trash, folders = folders, openFolder = it.openFolder?.takeIf { id -> folders.any { f -> f.id == id } }, thumbnails = thumbnails + listOfNotNull(open), libraryLoaded = true) }
         _state.value.searchQuery.takeIf { it.isNotBlank() }?.let { runSearch(it) }
+    }
+
+    /** The first page for a card; null if it is held or can't be read, so that one bad page doesn't take the library with it. */
+    private suspend fun thumbnail(bookletId: String): Page? = try {
+        services.repository.firstPage(bookletId)?.takeIf { it.id !in guard.held }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "A first page can't be read", e)
+        null
     }
 
     // ---- Reading, preview and export ------------------------------------------------------
@@ -2492,6 +2610,9 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
         /** How long the pen rests before its ink is grouped (spec: about 1.5 s). */
         private const val GROUPING_IDLE_MS = 1_500L
+
+        /** A page on screen this long has drawn its ink, pictures and equations, so it isn't what a later crash is about (Phase 38). */
+        private const val SETTLE_MS = 5_000L
         private const val SEARCH_DEBOUNCE_MS = 250L
 
         /** How long a region jumped to stays marked (Phase 28). */

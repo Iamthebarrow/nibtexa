@@ -391,6 +391,18 @@ interface NotebookDao {
         touchBooklet(bookletId, updatedAt)
     }
 
+    @Query("UPDATE page SET bookletId = :bookletId, position = 0 WHERE id = :id")
+    suspend fun setPageBooklet(id: String, bookletId: String)
+
+    /** Moves a page as it is into the new booklet [target], and numbers the [remaining] ones 0, 1, 2… in that order (Phase 38). */
+    @Transaction
+    suspend fun movePage(pageId: String, target: BookletEntity, sourceId: String, remaining: List<String>) {
+        insertBooklet(target)
+        setPageBooklet(pageId, target.id)
+        remaining.forEachIndexed { i, id -> setPosition(id, i) }
+        touchBooklet(sourceId, target.updatedAt)
+    }
+
     @Query("SELECT * FROM stroke WHERE pageId = :pageId ORDER BY id")
     suspend fun strokes(pageId: String): List<StrokeEntity>
 

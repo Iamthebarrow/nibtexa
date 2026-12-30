@@ -39,6 +39,9 @@ class TestServicesRule(
     /** The test's own pictures (Phase 20), deleted with [dir]. */
     val pictures = io.github.iamthebarrow.nibtexa.storage.PictureStore(File(dir, "pictures"))
 
+    /** The test's own crash notes (Phase 38), as a new process would read them. */
+    fun crashGuard() = io.github.iamthebarrow.nibtexa.storage.CrashGuard(File(dir, "crash-guard"))
+
     /** Where [unpackExport] unpacks the LaTeX project. */
     val exportRoot = File(dir, "exports")
 
@@ -141,7 +144,7 @@ class TestServicesRule(
     /** Fresh services over the same files: what a new process would see. */
     fun install() {
         database = NotebookDatabase.open(app, dbName)
-        app.replaceServices(NibTeXaApplication.Services(database, NotebookRepository(database.dao()), source, textSource, pack, startInLibrary, pictures = pictures))
+        app.replaceServices(NibTeXaApplication.Services(database, NotebookRepository(database.dao()), source, textSource, pack, startInLibrary, pictures = pictures, crashGuard = crashGuard()))
     }
 
     /** A repository with no in-memory state, reading what is on disk. */

@@ -10,6 +10,7 @@ import io.github.iamthebarrow.nibtexa.recognition.MlKitTextSource
 import io.github.iamthebarrow.nibtexa.recognition.RecognizerSource
 import io.github.iamthebarrow.nibtexa.recognition.TextRecognizerSource
 import io.github.iamthebarrow.nibtexa.recognition.TexTellerSource
+import io.github.iamthebarrow.nibtexa.storage.CrashGuard
 import io.github.iamthebarrow.nibtexa.storage.NotebookDatabase
 import io.github.iamthebarrow.nibtexa.storage.NotebookRepository
 import io.github.iamthebarrow.nibtexa.storage.PictureStore
@@ -39,6 +40,8 @@ class NibTeXaApplication : Application() {
         val pictures: PictureStore? = null,
         /** Delete pictures no booklet uses when the app opens. Only with the real notes. */
         val cleanPictures: Boolean = false,
+        /** Remembers what was opening when the app crashed (Phase 38); null: the app's own. Tests keep theirs apart. */
+        val crashGuard: CrashGuard? = null,
     )
 
     private var current: Services? = null
@@ -63,6 +66,10 @@ class NibTeXaApplication : Application() {
 
     /** The pictures booklets use (Phase 20). */
     val pictures: PictureStore get() = services.pictures ?: ownPictures
+
+    private val ownCrashGuard by lazy { CrashGuard(File(noBackupFilesDir, CrashGuard.DIR), crashed = { since -> CrashGuard.closedByCrash(this, since) }) }
+
+    val crashGuard: CrashGuard get() = services.crashGuard ?: ownCrashGuard
 
     /** The folder the recognition model is read from (outside the APK; see docs/guide/MODEL_SETUP.md). */
     fun modelDirectory(): File = File(getExternalFilesDir(MODELS_DIR) ?: File(filesDir, MODELS_DIR), TexTellerSource.MODEL_FOLDER)

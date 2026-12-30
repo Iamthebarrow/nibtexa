@@ -665,4 +665,18 @@
     <string name="clip_copied">Copied to the clipboard</string>
     <string name="clip_too_large">That is too much to keep on the clipboard. Copy less at a time.</string>
     <string name="clip_unreadable">That clipboard entry can\'t be read.</string>
+    <!-- A page that crashes the app (Phase 38) -->
+    <string name="crash_title">NibTeXa closed unexpectedly</string>
+    <string name="crash_page_text">It happened while page %1$d of “%2$s” was opening. Nothing was deleted, and the page won’t be drawn until you choose to open it.</string>
+    <string name="crash_page_go">Go to the page</string>
+    <string name="crash_library_text">It happened while the library was opening, so your booklets are shown without pictures of their pages. Nothing was deleted.</string>
+    <string name="crash_library_show">Show pictures</string>
+    <string name="crash_library_keep">Not now</string>
+    <string name="held_page_title">This page isn’t shown</string>
+    <string name="held_page_text">NibTeXa closed unexpectedly while this page was opening. The page is still stored, and your other pages work as usual. Back up before trying it again.</string>
+    <string name="held_page_open">Open the page</string>
+    <string name="held_page_move">Move to a new booklet</string>
+    <string name="held_page_booklet">%1$s, page %2$d</string>
+    <string name="held_page_moved">Moved to “%1$s”.</string>
+    <string name="booklet_unreadable">This booklet can’t be opened, as something in it can’t be read. Nothing was changed.</string>
 </resources>

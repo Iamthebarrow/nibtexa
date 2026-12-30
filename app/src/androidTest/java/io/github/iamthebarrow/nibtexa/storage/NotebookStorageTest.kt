@@ -774,6 +774,27 @@ class NotebookStorageTest {
     }
 
     @Test
+    fun aPageMovesToANewBookletAsItIs() = runBlocking<Unit> {
+        val db = NotebookDatabase.open(context, dbName)
+        val repository = NotebookRepository(db.dao())
+        val b = repository.createBooklet("Signals", cover = 3, sheet = Sheet(SheetSize.A5, landscape = true))
+        val second = repository.addPage(b.id, 1)
+        val third = repository.addPage(b.id, 2)
+        val e = PageEditor(second)
+        e.addStroke(CapturedStroke(ToolType.STYLUS, 0, listOf(InkPoint(0f, 0f, 0), InkPoint(10f, 10f, 8)), Pen.MATH))
+        e.createRegion(setOf(1), RegionRole.MATH)
+        repository.savePage(b.id, 1, e.page)
+
+        repository.movePageToNewBooklet(b.id, second.id, listOf(b.pages.single().id, third.id), "Signals, page 2")
+        assertEquals(listOf(b.pages.single().id to 0, third.id to 1), db.dao().pages(b.id).map { it.id to it.position })
+        val moved = repository.loadBooklet(repository.library().single { it.id != b.id }.id)!!
+        assertEquals("Signals, page 2", moved.title)
+        assertEquals(Sheet(SheetSize.A5, landscape = true), moved.info.sheet)
+        assertEquals(e.page, moved.pages.single())
+        db.close()
+    }
+
+    @Test
     fun coversPendingCountsAndSearchByHandwriting() = runBlocking<Unit> {
         val db = NotebookDatabase.open(context, dbName)
         var clock = 1_000L

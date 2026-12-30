@@ -37,6 +37,10 @@ NibTeXa is an Android app in Kotlin and Jetpack Compose. Most logic is in pure K
 
 Room holds notes, with migrations for every schema change. Pictures are files in `storage/PictureStore` (`filesDir/pictures`), and unused ones are removed when the app opens. A change that adds stored data must also extend [the backup format](../design/BACKUP_FORMAT.md) and raise its version, keeping older versions readable.
 
+## Opening after a crash
+
+`storage/CrashGuard` writes a small file before a page, or the library's page pictures, are shown, and removes it after 5 seconds on screen or when the app is paused. If it's still there at the next start, and Android's exit record (API 30 and up) doesn't show a harmless end such as a force stop or an update, that page is held: `HeldPage` takes the canvas's place, and nothing of the page is drawn. **Anything new that shows a page must call `NotebookViewModel.opening` first.** Its files are in `noBackupFilesDir/crash-guard`. They describe the app on this device, not the notes, so backups leave them out.
+
 ## Layout
 
 `NotebookViewModel` holds the open booklet's state. The canvas is `ink/InkSurfaceView`, a stack of layers: paper, finished strokes, typed regions, androidx.ink's low-latency layer for the stroke being written, and the selection overlay.

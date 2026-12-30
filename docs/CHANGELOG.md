@@ -42,5 +42,6 @@ NibTeXa was built in numbered phases. Code comments such as "Phase 26" refer to 
 | 35 | 2026-11-01 | A new eraser: works as the pen moves, Precise and Stroke modes, four sizes and a ring showing its size. Scratch ink became a soft grey pencil |
 | 36 | 2026-11-01 | Documentation reorganized for a public repository |
 | 37 | 2026-11-01 | [Documentation website](https://iamthebarrow.github.io/nibtexa/), published to GitHub Pages |
+| 38 | 2026-12-27 | Crash-safe opening: a page that crashed the app is held back until asked for, and can move to its own booklet |
 
 Migrations keep notes from every earlier database schema readable (`storage/NotebookDatabase.kt`), and the backup reader keeps every earlier format version (`core/export/Backup.kt`).
