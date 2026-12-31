@@ -276,7 +276,13 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
                 Toast(stringResource(R.string.model_setup_progress, percent), progress = true)
             }
             Messages(state, viewModel)
-            if (offer) ModelOfferCard(viewModel) else tipNow(state)?.let { tip -> TipCard(tip, onDone = { viewModel.tipSeen(tip) }) }
+            // One card at a time. A tip is quickly read, so it goes first.
+            val tip = tipNow(state)
+            when {
+                offer -> ModelOfferCard(viewModel)
+                tip != null -> TipCard(tip, onDone = { viewModel.tipSeen(tip) })
+                else -> backupCardNow(state)?.let { BackupReminderCard(it, busy = state.exporting, viewModel) }
+            }
         }
     }
     if (choosingExport) {

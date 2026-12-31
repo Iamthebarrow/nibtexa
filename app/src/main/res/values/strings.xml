@@ -541,7 +541,20 @@
     <string name="auto_backup_done">Automatic backups are on. The first one is done.</string>
     <string name="auto_backup_failed">An automatic backup failed. Your notes are fine; check the folder in Settings.</string>
     <string name="auto_backup_left_out">The automatic backup left out a booklet it can’t read: %1$s. Older complete backups are kept.</string>
-    <string name="backup_reminder">Your notes are only on this tablet. Turn on automatic backups in Settings to keep them safe.</string>
+    <!-- Phase 47: reminders about backups -->
+    <string name="backup_card_on_title">Back up your notes?</string>
+    <string name="backup_card_on">If this tablet is lost or breaks, notes that aren’t backed up are gone. Choose a folder, and NibTeXa backs up there once a day when you open it. Backups aren’t encrypted.</string>
+    <string name="backup_card_on_go">Turn on backups</string>
+    <string name="backup_card_copy_title">Keep a copy somewhere else</string>
+    <string name="backup_card_copy">Your backups are on this tablet too. Save a copy to a cloud drive or a USB drive, in case the tablet is lost. It isn’t encrypted.</string>
+    <string name="backup_card_copy_go">Save a copy</string>
+    <string name="backup_card_never">Don’t remind me</string>
+    <string name="backup_copy">Save a copy off this tablet…</string>
+    <string name="backup_copy_last">Last copy: %1$s</string>
+    <string name="backup_copy_none">No copy yet</string>
+    <string name="backup_copy_on_tablet">%1$s It’s on this tablet, so keep a copy somewhere else too.</string>
+    <string name="backup_reminders">Remind me about backups</string>
+    <string name="backup_reminders_about">In the library, if your notes could be lost with the tablet</string>
     <string name="notes_damaged">Your notes file was damaged, so the app started a new one. A copy is kept. Restore your latest backup from the menu.</string>
     <string name="storage_low">This tablet is nearly full. Free some space so that your notes can keep saving.</string>
     <string name="storage_no_room_restore">there isn’t enough free space on this tablet</string>

@@ -3,6 +3,8 @@ package io.github.iamthebarrow.nibtexa.notebook
 import io.github.iamthebarrow.nibtexa.storage.KeepDamagedDatabase
 import io.github.iamthebarrow.nibtexa.export.TreeBackupFolder
 import io.github.iamthebarrow.nibtexa.export.AutoBackups
+import io.github.iamthebarrow.nibtexa.export.BackupCard
+import io.github.iamthebarrow.nibtexa.export.BackupReminders
 import android.content.Intent
 import io.github.iamthebarrow.nibtexa.core.export.GraphPlot
 import io.github.iamthebarrow.nibtexa.core.maths.MathsException
@@ -252,6 +254,12 @@ data class NotebookUiState(
     val autoBackupFolder: String? = null,
     /** When the last automatic backup was made, in milliseconds; 0 if none has been. */
     val lastAutoBackup: Long = 0L,
+    /** When a backup of the whole library was last saved off the tablet, in milliseconds; 0 if none has been (Phase 47). */
+    val lastBackupCopy: Long = 0L,
+    /** The library may remind about backups (Phase 47). Remembered across restarts. */
+    val backupReminders: Boolean = true,
+    /** The reminder about backups that is due, until it is answered (Phase 47). */
+    val backupCard: BackupCard? = null,
     val downloadingHandwriting: Boolean = false,
     /** The connection is metered: the download waits for the user to agree. */
     val askMobileDownload: Boolean = false,
@@ -370,6 +378,8 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             appAuthor = (application as NibTeXaApplication).authorName,
             trashAutoEmpty = prefs.getBoolean(KEY_TRASH_AUTO_EMPTY, true),
             libraryTree = prefs.getBoolean(KEY_LIBRARY_TREE, false),
+            lastBackupCopy = prefs.getLong(KEY_LAST_COPY, 0L),
+            backupReminders = prefs.getBoolean(KEY_BACKUP_REMINDERS, true),
             openBranches = prefs.getStringSet(KEY_OPEN_BRANCHES, null).orEmpty().toSet(),
             snapShapes = prefs.getBoolean(KEY_SNAP_SHAPES, true),
             penButtons = PenButtons(
@@ -2162,9 +2172,14 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     /** A file name for a backup, with today's date. */
     fun backupFileName(): String = "NibTeXa-backup-${java.time.LocalDate.now()}${Backup.EXTENSION}"
 
-    /** Saves the whole library, or the booklets in [ids], as one backup file at [target]. The Trash is left out. */
-    fun exportBackup(target: Uri, ids: Set<String>? = null) = runExport {
+    /**
+     * Saves the whole library, or the booklets in [ids], as one backup file at [target]. The Trash is left out. If it was meant for
+     * [elsewhere] than the tablet but is on it, that is said (Phase 47).
+     */
+    fun exportBackup(target: Uri, ids: Set<String>? = null, elsewhere: Boolean = false) = runExport {
         _state.first { it.savedVersion >= it.version }
+        // From before the notes are read, so that a change made meanwhile counts as newer.
+        val started = System.currentTimeMillis()
         withContext(Dispatchers.IO) {
             val (booklets, unreadable) = services.repository.backupBooklets(ids)
             if (booklets.isEmpty() && unreadable.isNotEmpty()) return@withContext text(R.string.backup_none_readable)
@@ -2173,10 +2188,13 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             val clips = if (ids == null) { clipWritten(); services.repository.backupClips() } else emptyList()
             var missing = emptySet<String>()
             write(target) { out -> missing = Backup.write(out, booklets, clips, folders) { name -> pictures.file(name)?.inputStream() } }
-            prefs.edit().putLong(KEY_LAST_BACKUP, System.currentTimeMillis()).apply()
+            prefs.edit().putLong(KEY_LAST_BACKUP, started).apply()
+            val onTablet = isOnTablet(target)
+            if (ids == null) wholeLibrarySaved(started, onTablet)
             val done = getApplication<Application>().resources.getQuantityString(R.plurals.backup_done, booklets.size, booklets.size)
             val saved = if (missing.isEmpty()) done else text(R.string.backup_missing_pictures, done, missing.size)
-            if (unreadable.isEmpty()) saved else text(R.string.backup_left_out, saved, titles(unreadable))
+            val all = if (unreadable.isEmpty()) saved else text(R.string.backup_left_out, saved, titles(unreadable))
+            if (elsewhere && onTablet) text(R.string.backup_copy_on_tablet, all) else all
         }
     }
 
@@ -2715,7 +2733,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
     // ---- Keeping notes safe (Phase 33) --------------------------------------------------------
 
-    /** When the app opens: says if notes were damaged or room is short, or if nothing guards them, and makes any backup that is due. */
+    /** When the app opens: says if notes were damaged or room is short, makes any backup that is due, then reminds about backups if nothing else was said. */
     private fun checkOnNotes() {
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
@@ -2729,21 +2747,53 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
                 app.filesDir.usableSpace < LOW_STORAGE_BYTES -> text(R.string.storage_low)
                 else -> null
             }
-            if (message != null) {
-                _state.update { it.copy(message = message) }
-            } else if (shouldRemindAboutBackups()) {
-                prefs.edit().putLong(KEY_BACKUP_REMINDED, System.currentTimeMillis()).apply()
-                _state.update { it.copy(message = text(R.string.backup_reminder)) }
-            }
+            if (message != null) _state.update { it.copy(message = message) }
             runAutoBackup()
+            if (message == null) remindAboutBackups()
         }
     }
 
-    private suspend fun shouldRemindAboutBackups(): Boolean {
-        if (prefs.getString(KEY_BACKUP_FOLDER, null) != null) return false
-        val now = System.currentTimeMillis()
-        val since = maxOf(prefs.getLong(KEY_LAST_BACKUP, 0L), prefs.getLong(KEY_BACKUP_REMINDED, 0L))
-        return now - since >= BACKUP_REMINDER_MILLIS && services.repository.library().isNotEmpty()
+    /** Puts the reminder about backups that is due, if any, over the library (Phase 47). Called when the app opens. */
+    @androidx.annotation.VisibleForTesting
+    suspend fun remindAboutBackups() {
+        if (!_state.value.backupReminders) return
+        val folder = prefs.getString(KEY_BACKUP_FOLDER, null)
+        val facts = BackupReminders.Facts(
+            lastChange = services.repository.library().maxOfOrNull { it.updatedAt },
+            automatic = folder != null,
+            folderOnTablet = folder != null && isOnTablet(Uri.parse(folder)),
+            lastAutomatic = prefs.getLong(KEY_LAST_AUTO_BACKUP, 0L),
+            lastSaved = prefs.getLong(KEY_LAST_BACKUP, 0L),
+            lastCopy = prefs.getLong(KEY_LAST_COPY, 0L),
+            turnOnPutOff = prefs.getLong(KEY_BACKUP_REMINDED, 0L),
+            copyPutOff = prefs.getLong(KEY_COPY_REMINDED, 0L),
+        )
+        val card = BackupReminders.due(System.currentTimeMillis(), facts)
+        // It may have been turned off, or the backups on, meanwhile.
+        _state.update { if (it.backupReminders && prefs.getString(KEY_BACKUP_FOLDER, null) == folder) it.copy(backupCard = card) else it }
+    }
+
+    /** Not now: the card comes back when it is next due. */
+    fun putOffBackupCard() {
+        val key = if ((_state.value.backupCard ?: return) == BackupCard.TURN_ON) KEY_BACKUP_REMINDED else KEY_COPY_REMINDED
+        prefs.edit().putLong(key, System.currentTimeMillis()).apply()
+        _state.update { it.copy(backupCard = null) }
+    }
+
+    /** Turns the reminders about backups on or off, both of them. */
+    fun setBackupReminders(on: Boolean) {
+        prefs.edit().putBoolean(KEY_BACKUP_REMINDERS, on).apply()
+        _state.update { it.copy(backupReminders = on, backupCard = null) }
+    }
+
+    /** The whole library was saved by hand at [time]: any reminder has done its work, though one kept on the tablet is no copy elsewhere. */
+    private fun wholeLibrarySaved(time: Long, onTablet: Boolean) {
+        if (onTablet) {
+            putOffBackupCard()
+        } else {
+            prefs.edit().putLong(KEY_LAST_COPY, time).apply()
+            _state.update { it.copy(lastBackupCopy = time, backupCard = null) }
+        }
     }
 
     /** Turns automatic backups on, into [tree], which the app keeps access to; or off, with null. */
@@ -2754,7 +2804,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         if (old != null && old != tree?.toString()) runCatching { resolver.releasePersistableUriPermission(Uri.parse(old), flags) }
         if (tree == null) {
             prefs.edit().remove(KEY_BACKUP_FOLDER).apply()
-            _state.update { it.copy(autoBackupFolder = null) }
+            _state.update { it.copy(autoBackupFolder = null, backupCard = null) }
             return
         }
         try {
@@ -2765,7 +2815,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             return
         }
         prefs.edit().putString(KEY_BACKUP_FOLDER, tree.toString()).remove(KEY_LAST_AUTO_BACKUP).apply()
-        _state.update { it.copy(autoBackupFolder = tree.toString(), lastAutoBackup = 0L) }
+        _state.update { it.copy(autoBackupFolder = tree.toString(), lastAutoBackup = 0L, backupCard = null) }
         viewModelScope.launch(Dispatchers.IO) { runAutoBackup(saySo = true) }
     }
 
@@ -2863,6 +2913,10 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         @androidx.annotation.VisibleForTesting
         var marginsApply = true
 
+        /** Tests save to files, and say where those are. */
+        @androidx.annotation.VisibleForTesting
+        var isOnTablet: (Uri) -> Boolean = BackupReminders::isOnTablet
+
         /** The tool after [tool] on the pen bar, wrapping round. */
         fun nextTool(tool: Tool): Tool = Tool.entries[(tool.ordinal + 1) % Tool.entries.size]
 
@@ -2888,9 +2942,11 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         private const val KEY_LAST_AUTO_BACKUP = "last_auto_backup"
         private const val KEY_LAST_BACKUP = "last_backup"
         private const val KEY_BACKUP_REMINDED = "backup_reminded"
+        private const val KEY_LAST_COPY = "last_backup_copy"
+        private const val KEY_COPY_REMINDED = "backup_copy_reminded"
+        private const val KEY_BACKUP_REMINDERS = "backup_reminders"
         private const val KEY_DAMAGED_SEEN = "damaged_seen"
         private const val LOW_STORAGE_BYTES = 200L * 1024 * 1024
-        private const val BACKUP_REMINDER_MILLIS = 14L * 24 * 60 * 60 * 1000
 
         /** How long the pen rests before a diagram's writing is read: long enough to lift it between letters. */
         private const val DIAGRAM_READ_DELAY_MS = 1200L

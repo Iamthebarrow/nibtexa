@@ -102,6 +102,8 @@ LaTeX exports with a graph need `pgfplots`, which full TeX distributions and Ove
 
 - Everything saves automatically and reopens as you left it.
 - **Automatic backups** go to a folder you choose, at most one a day when the app opens, keeping the newest 3. One that had to leave a booklet out has `-partial` in its name, and the newest 3 complete ones are kept as well. A tablet where the app isn't opened makes none.
+- **Reminders** show in the library when the app opens, never over a page. If automatic backups are off, a card offers to turn them on, and **Not now** puts it off for 14 days. If they go to a folder on the tablet itself, a card offers **Save a copy** for somewhere else, at most every 30 days, and only if a booklet changed since the last copy. The app uploads nothing by itself: you choose where the copy goes. **Don't remind me** stops both, and **Remind me about backups** in Settings brings them back.
+- **Settings** shows the days of the last automatic backup and the last copy saved off the tablet. A memory card or USB drive counts as off the tablet.
 - **Back up** and **Restore from backup** are in the library's menu. A backup holds booklets, ink, results and pictures, and isn't encrypted. A booklet that can't be read is left out, and the app names it.
 - If the notes database is damaged, a copy is kept, and the app says so.
 - If the app crashes while opening a page, it says so at the next start, and doesn't draw that page until you choose **Open the page**. The rest of the booklet works as usual. You can back up first, or move the page to a new booklet. If the library itself was opening, booklets are shown without pictures of their pages until you choose **Show pictures**.

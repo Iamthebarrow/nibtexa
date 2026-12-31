@@ -118,6 +118,9 @@ fun SettingsPanel(state: NotebookUiState, viewModel: NotebookViewModel, onDismis
                 }
                 NibGroup(stringResource(R.string.settings_backup)) {
                     BackupRow(state, viewModel)
+                    val copied = state.lastBackupCopy.takeIf { it > 0L }?.let { stringResource(R.string.backup_copy_last, day(it)) }
+                    SettingRow(NibIcons.Share, stringResource(R.string.backup_copy), copied ?: stringResource(R.string.backup_copy_none), enabled = !state.exporting, onClick = rememberCopySaver(viewModel))
+                    SettingSwitch(NibIcons.Clock, stringResource(R.string.backup_reminders), state.backupReminders, viewModel::setBackupReminders, stringResource(R.string.backup_reminders_about))
                 }
                 NibGroup(stringResource(R.string.settings_about)) {
                     SettingRow(NibIcons.Help, stringResource(R.string.intro_again)) {
@@ -195,17 +198,17 @@ internal fun HandwritingReadyRow() = ReadyRow(NibIcons.TextPen, stringResource(R
 
 @Composable
 internal fun BackupRow(state: NotebookUiState, viewModel: NotebookViewModel) {
-    val pickBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) viewModel.setAutoBackupFolder(tree)
-    }
+    val pickBackupFolder = rememberBackupFolderPicker(viewModel)
     val folder = state.autoBackupFolder
     if (folder == null) {
-        SettingRow(NibIcons.Backup, stringResource(R.string.auto_backup_on), stringResource(R.string.auto_backup_about)) { pickBackupFolder.launch(null) }
+        SettingRow(NibIcons.Backup, stringResource(R.string.auto_backup_on), stringResource(R.string.auto_backup_about), onClick = pickBackupFolder)
     } else {
-        val last = state.lastAutoBackup.takeIf { it > 0L }?.let { java.text.DateFormat.getDateInstance().format(java.util.Date(it)) }
+        val last = state.lastAutoBackup.takeIf { it > 0L }?.let(::day)
         SettingRow(NibIcons.Backup, stringResource(R.string.auto_backup_off), last?.let { stringResource(R.string.auto_backup_last, it) } ?: stringResource(R.string.auto_backup_pending)) { viewModel.setAutoBackupFolder(null) }
     }
 }
+
+private fun day(time: Long): String = java.text.DateFormat.getDateInstance().format(java.util.Date(time))
 
 /** The source of the math model and its terms, with a warning first if it would be heavy for this tablet (Phase 34). */
 @Composable
