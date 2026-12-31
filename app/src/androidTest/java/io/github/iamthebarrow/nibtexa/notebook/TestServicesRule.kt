@@ -32,6 +32,8 @@ class TestServicesRule(
     private val openAtFitWidth: Boolean = false,
     /** Page margins hold (Phase 30); other tests write at screen positions anywhere on the sheet. */
     private val margins: Boolean = false,
+    /** A first run shows the introduction (Phase 42). */
+    private val introduce: Boolean = false,
 ) : ExternalResource() {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as NibTeXaApplication
     private val dir = File(app.cacheDir, "notebook-test-${System.nanoTime()}")
@@ -120,6 +122,10 @@ class TestServicesRule(
     private var systemClipboard: Boolean? = null
     private var penButtons: Pair<String?, String?> = null to null
     private var eraser: Pair<String?, String?> = null to null
+    private var introduced: Boolean? = null
+    private var handwritingWanted: Boolean? = null
+    private var tips: Set<String>? = null
+    private var backupReminded: Long? = null
 
     override fun before() {
         dir.mkdirs()
@@ -140,6 +146,11 @@ class TestServicesRule(
         prefs.edit().remove(PEN_BUTTON_MAIN).remove(PEN_BUTTON_SECOND).commit()
         eraser = prefs.getString(ERASER_MODE, null) to prefs.getString(ERASER_SIZE, null)
         prefs.edit().remove(ERASER_MODE).remove(ERASER_SIZE).commit()
+        introduced = if (prefs.contains(INTRODUCED)) prefs.getBoolean(INTRODUCED, false) else null
+        handwritingWanted = if (prefs.contains(HANDWRITING_WANTED)) prefs.getBoolean(HANDWRITING_WANTED, true) else null
+        tips = prefs.getStringSet(TIPS, null)?.toSet()
+        backupReminded = if (prefs.contains(BACKUP_REMINDED)) prefs.getLong(BACKUP_REMINDED, 0L) else null
+        prefs.edit().remove(INTRODUCED).remove(HANDWRITING_WANTED).remove(TIPS).commit()
         penKinds = prefs.all.filterKeys { it.startsWith(PEN_KIND) }.mapValues { it.value.toString() }
         prefs.edit().apply { penKinds.keys.forEach { remove(it) } }.commit()
         prefs.edit().putBoolean("auto_regions", autoRegions).putBoolean(PEN_BAR_HIDDEN, false).remove(PEN_DOCK).commit()
@@ -149,7 +160,7 @@ class TestServicesRule(
     /** Fresh services over the same files: what a new process would see. */
     fun install() {
         database = NotebookDatabase.open(app, dbName)
-        app.replaceServices(NibTeXaApplication.Services(database, NotebookRepository(database.dao()), source, textSource, pack, startInLibrary, pictures = pictures, crashGuard = crashGuard()))
+        app.replaceServices(NibTeXaApplication.Services(database, NotebookRepository(database.dao()), source, textSource, pack, startInLibrary, pictures = pictures, crashGuard = crashGuard(), introduce = introduce))
     }
 
     /** A repository with no in-memory state, reading what is on disk. */
@@ -167,6 +178,10 @@ class TestServicesRule(
             snapShapes?.let { putBoolean(SNAP_SHAPES, it) } ?: remove(SNAP_SHAPES)
             libraryTree?.let { putBoolean(LIBRARY_TREE, it) } ?: remove(LIBRARY_TREE)
             putStringSet(OPEN_BRANCHES, openBranches)
+            introduced?.let { putBoolean(INTRODUCED, it) } ?: remove(INTRODUCED)
+            handwritingWanted?.let { putBoolean(HANDWRITING_WANTED, it) } ?: remove(HANDWRITING_WANTED)
+            backupReminded?.let { putLong(BACKUP_REMINDED, it) } ?: remove(BACKUP_REMINDED)
+            putStringSet(TIPS, tips)
             putString(PEN_BUTTON_MAIN, penButtons.first)
             putString(PEN_BUTTON_SECOND, penButtons.second)
             putString(ERASER_MODE, eraser.first)
@@ -191,5 +206,9 @@ class TestServicesRule(
         const val ERASER_MODE = "eraser_mode"
         const val ERASER_SIZE = "eraser_size"
         const val SYSTEM_CLIPBOARD = "system_clipboard"
+        const val INTRODUCED = "introduced"
+        const val HANDWRITING_WANTED = "handwriting_wanted"
+        const val TIPS = "tips_left"
+        const val BACKUP_REMINDED = "backup_reminded"
     }
 }

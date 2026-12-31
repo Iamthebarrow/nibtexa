@@ -27,8 +27,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.iamthebarrow.nibtexa.MainActivity
 import io.github.iamthebarrow.nibtexa.R
 import io.github.iamthebarrow.nibtexa.core.model.notebook.MathAlign
+import io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin
+import io.github.iamthebarrow.nibtexa.core.model.notebook.Paper
 import io.github.iamthebarrow.nibtexa.core.model.notebook.RecognitionStatus
 import io.github.iamthebarrow.nibtexa.core.model.notebook.RegionRole
+import io.github.iamthebarrow.nibtexa.core.model.notebook.Sheet
+import io.github.iamthebarrow.nibtexa.core.model.notebook.SheetSize
+import io.github.iamthebarrow.nibtexa.core.model.notebook.marginOf
 import io.github.iamthebarrow.nibtexa.ink.InkSurfaceView
 import io.github.iamthebarrow.nibtexa.ink.TestMotionEvents
 import kotlinx.coroutines.runBlocking
@@ -89,6 +94,33 @@ class BookletEditingTest {
             val bar = composeRule.onNodeWithTag(SELECTION_BAR_TAG).getUnclippedBoundsInRoot()
             bar.left >= root.left && bar.right <= root.right - 8.dp
         }
+    }
+
+    @Test
+    fun aNewPageIsLikeTheOneBeforeIt() {
+        waitFor { state().loaded }
+        fun add(count: Int) {
+            composeRule.runOnUiThread { viewModel().addPage() }
+            waitFor { state().pageCount == count && state().pageIndex == count - 1 }
+        }
+        composeRule.runOnUiThread { viewModel().setPaper(Paper.RULED) }
+        add(2)
+        assertEquals(Paper.RULED, state().page.paper)
+        composeRule.runOnUiThread { viewModel().setPaper(Paper.GRID) }
+        // The page before it is the last one, whichever page is open.
+        composeRule.runOnUiThread { viewModel().goToPage(0) }
+        add(3)
+        assertEquals(Paper.GRID, state().page.paper)
+        // The sheet and margin of the whole booklet are the new page's too.
+        val style = state().documentStyle.copy(margin = PageMargin.WIDE)
+        composeRule.runOnUiThread { viewModel().setBookletInfo("", state().mathAlign, Sheet(SheetSize.A5, landscape = true), style) }
+        waitFor { state().sheet.size == SheetSize.A5 }
+        add(4)
+        assertEquals(PageMargin.WIDE, state().documentStyle.marginOf(state().page))
+        waitFor { state().savedVersion >= state().version }
+        val stored = runBlocking { services.freshRepository().loadBooklet(state().bookletId)!! }
+        assertEquals(listOf(Paper.RULED, Paper.GRID, Paper.GRID, Paper.GRID), stored.pages.map { it.paper })
+        assertEquals(Sheet(SheetSize.A5, landscape = true), stored.info.sheet)
     }
 
     @Test

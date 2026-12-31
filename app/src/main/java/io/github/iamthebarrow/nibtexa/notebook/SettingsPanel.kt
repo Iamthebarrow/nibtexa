@@ -61,18 +61,6 @@ const val SETTINGS_TAG = "settings"
 fun SettingsPanel(state: NotebookUiState, viewModel: NotebookViewModel, onDismiss: () -> Unit) {
     val p = Nib.palette
     val context = LocalContext.current
-    var authorDialog by remember { mutableStateOf(false) }
-    var modelTerms by remember { mutableStateOf(false) }
-    if (modelTerms) {
-        ModelTermsDialog(
-            tightMemoryGb = viewModel.tightMemoryForModel(),
-            onDownload = {
-                modelTerms = false
-                viewModel.downloadModel()
-            },
-            onDismiss = { modelTerms = false },
-        )
-    }
     var choosingButton by remember { mutableStateOf<PenButtonChoice?>(null) }
     choosingButton?.let { choice ->
         PenButtonDialog(
@@ -85,35 +73,8 @@ fun SettingsPanel(state: NotebookUiState, viewModel: NotebookViewModel, onDismis
             onDismiss = { choosingButton = null },
         )
     }
-    if (state.askModelMobile) {
-        AlertDialog(
-            onDismissRequest = viewModel::cancelModelMobile,
-            title = { Text(stringResource(R.string.model_download)) },
-            text = { Text(stringResource(R.string.model_download_mobile)) },
-            confirmButton = { TextButton(onClick = { viewModel.downloadModel(allowMobileData = true) }) { Text(stringResource(R.string.model_download_go)) } },
-            dismissButton = { TextButton(onClick = viewModel::cancelModelMobile) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-    val pickBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) viewModel.setAutoBackupFolder(tree)
-    }
     val pickModelFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         tree?.let(viewModel::importModel)
-    }
-    if (authorDialog) {
-        var name by remember { mutableStateOf(state.appAuthor) }
-        AlertDialog(
-            onDismissRequest = { authorDialog = false },
-            title = { Text(stringResource(R.string.author_app_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.author_app_text), style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(stringResource(R.string.author_name)) })
-                }
-            },
-            confirmButton = { TextButton(onClick = { authorDialog = false; viewModel.setAppAuthor(name) }) { Text(stringResource(R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { authorDialog = false }) { Text(stringResource(R.string.cancel)) } },
-        )
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.padding(16.dp)) {
@@ -126,7 +87,7 @@ fun SettingsPanel(state: NotebookUiState, viewModel: NotebookViewModel, onDismis
             }
             val first: @Composable () -> Unit = {
                 NibGroup(stringResource(R.string.settings_you)) {
-                    SettingRow(NibIcons.Person, stringResource(R.string.author_name_menu), state.appAuthor.ifEmpty { null }) { authorDialog = true }
+                    AuthorRow(state, viewModel)
                 }
                 NibGroup(stringResource(R.string.settings_writing)) {
                     SettingSwitch(NibIcons.Region, stringResource(R.string.auto_regions), state.autoRegions, viewModel::setAutoRegions)
@@ -147,29 +108,22 @@ fun SettingsPanel(state: NotebookUiState, viewModel: NotebookViewModel, onDismis
             }
             val second: @Composable () -> Unit = {
                 NibGroup(stringResource(R.string.settings_recognition)) {
-                    val downloading = state.modelDownload
-                    when {
-                        downloading != null -> SettingRow(NibIcons.MathPen, stringResource(R.string.model_download_running, downloading), stringResource(R.string.model_download_stop)) { viewModel.stopModelDownload() }
-                        state.modelInstalled -> ReadyRow(NibIcons.MathPen, stringResource(R.string.model_ready_title), stringResource(R.string.model_download_installed))
-                        else -> SettingRow(NibIcons.MathPen, stringResource(R.string.model_download), stringResource(R.string.model_download_size)) { modelTerms = true }
-                    }
+                    ModelRow(state, viewModel)
                     SettingRow(NibIcons.Load, stringResource(R.string.model_import), stringResource(R.string.model_import_about)) { pickModelFolder.launch(null) }
                     if (state.handwritingReady == true) {
-                        ReadyRow(NibIcons.TextPen, stringResource(R.string.handwriting_ready_title), stringResource(R.string.handwriting_downloaded))
+                        HandwritingReadyRow()
                     } else {
                         SettingRow(NibIcons.TextPen, stringResource(R.string.handwriting_download), enabled = !state.downloadingHandwriting) { viewModel.downloadHandwriting() }
                     }
                 }
                 NibGroup(stringResource(R.string.settings_backup)) {
-                    val folder = state.autoBackupFolder
-                    if (folder == null) {
-                        SettingRow(NibIcons.Backup, stringResource(R.string.auto_backup_on), stringResource(R.string.auto_backup_about)) { pickBackupFolder.launch(null) }
-                    } else {
-                        val last = state.lastAutoBackup.takeIf { it > 0L }?.let { java.text.DateFormat.getDateInstance().format(java.util.Date(it)) }
-                        SettingRow(NibIcons.Backup, stringResource(R.string.auto_backup_off), last?.let { stringResource(R.string.auto_backup_last, it) } ?: stringResource(R.string.auto_backup_pending)) { viewModel.setAutoBackupFolder(null) }
-                    }
+                    BackupRow(state, viewModel)
                 }
                 NibGroup(stringResource(R.string.settings_about)) {
+                    SettingRow(NibIcons.Help, stringResource(R.string.intro_again)) {
+                        onDismiss()
+                        viewModel.showIntroduction()
+                    }
                     SettingRow(NibIcons.Licence, stringResource(R.string.licences_title)) { context.startActivity(LicencesActivity.intent(context)) }
                 }
             }
@@ -191,6 +145,76 @@ fun SettingsPanel(state: NotebookUiState, viewModel: NotebookViewModel, onDismis
 }
 
 private val TWO_COLUMNS = 760.dp
+
+// The rows below are in the introduction too (Phase 42), so each has its own dialogs.
+
+@Composable
+internal fun AuthorRow(state: NotebookUiState, viewModel: NotebookViewModel) {
+    var authorDialog by remember { mutableStateOf(false) }
+    if (authorDialog) {
+        var name by remember { mutableStateOf(state.appAuthor) }
+        AlertDialog(
+            onDismissRequest = { authorDialog = false },
+            title = { Text(stringResource(R.string.author_app_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.author_app_text), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(stringResource(R.string.author_name)) })
+                }
+            },
+            confirmButton = { TextButton(onClick = { authorDialog = false; viewModel.setAppAuthor(name) }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { authorDialog = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    SettingRow(NibIcons.Person, stringResource(R.string.author_name_menu), state.appAuthor.ifEmpty { null }) { authorDialog = true }
+}
+
+@Composable
+internal fun ModelRow(state: NotebookUiState, viewModel: NotebookViewModel) {
+    var modelTerms by remember { mutableStateOf(false) }
+    if (modelTerms) {
+        ModelTermsDialog(
+            tightMemoryGb = viewModel.tightMemoryForModel(),
+            onDownload = {
+                modelTerms = false
+                viewModel.downloadModel()
+            },
+            onDismiss = { modelTerms = false },
+        )
+    }
+    if (state.askModelMobile) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelModelMobile,
+            title = { Text(stringResource(R.string.model_download)) },
+            text = { Text(stringResource(R.string.model_download_mobile)) },
+            confirmButton = { TextButton(onClick = { viewModel.downloadModel(allowMobileData = true) }) { Text(stringResource(R.string.model_download_go)) } },
+            dismissButton = { TextButton(onClick = viewModel::cancelModelMobile) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+    val downloading = state.modelDownload
+    when {
+        downloading != null -> SettingRow(NibIcons.MathPen, stringResource(R.string.model_download_running, downloading), stringResource(R.string.model_download_stop)) { viewModel.stopModelDownload() }
+        state.modelInstalled -> ReadyRow(NibIcons.MathPen, stringResource(R.string.model_ready_title), stringResource(R.string.model_download_installed))
+        else -> SettingRow(NibIcons.MathPen, stringResource(R.string.model_download), stringResource(R.string.model_download_size)) { modelTerms = true }
+    }
+}
+
+@Composable
+internal fun HandwritingReadyRow() = ReadyRow(NibIcons.TextPen, stringResource(R.string.handwriting_ready_title), stringResource(R.string.handwriting_downloaded))
+
+@Composable
+internal fun BackupRow(state: NotebookUiState, viewModel: NotebookViewModel) {
+    val pickBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) viewModel.setAutoBackupFolder(tree)
+    }
+    val folder = state.autoBackupFolder
+    if (folder == null) {
+        SettingRow(NibIcons.Backup, stringResource(R.string.auto_backup_on), stringResource(R.string.auto_backup_about)) { pickBackupFolder.launch(null) }
+    } else {
+        val last = state.lastAutoBackup.takeIf { it > 0L }?.let { java.text.DateFormat.getDateInstance().format(java.util.Date(it)) }
+        SettingRow(NibIcons.Backup, stringResource(R.string.auto_backup_off), last?.let { stringResource(R.string.auto_backup_last, it) } ?: stringResource(R.string.auto_backup_pending)) { viewModel.setAutoBackupFolder(null) }
+    }
+}
 
 /** The source of the math model and its terms, with a warning first if it would be heavy for this tablet (Phase 34). */
 @Composable
@@ -267,10 +291,11 @@ private fun ReadyRow(icon: ImageVector, title: String, detail: String) {
 }
 
 @Composable
-private fun SettingSwitch(icon: ImageVector, title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SettingSwitch(icon: ImageVector, title: String, checked: Boolean, onChange: (Boolean) -> Unit, detail: String? = null) {
     NibRow(
         title,
         Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        detail,
         tile = { IconTile(icon) },
         trailing = { Switch(checked = checked, onCheckedChange = null) },
     )

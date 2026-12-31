@@ -173,6 +173,11 @@ data class NotebookUiState(
     val libraryTree: Boolean = false,
     val openBranches: Set<String> = emptySet(),
     val peek: BookletPeek? = null,
+    /** The first-run introduction (Phase 42), and whether it was asked for again in Settings. */
+    val introduction: Introduction = Introduction.NONE,
+    val introductionAgain: Boolean = false,
+    /** Tips not seen yet. */
+    val tips: Set<Tip> = emptySet(),
     /** Booklets in the Trash (Phase 21), most recently deleted first. */
     val trash: List<BookletSummary> = emptyList(),
     /** The Trash empties itself after 30 days. */
@@ -368,6 +373,8 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             ),
             diagramWords = prefs.getBoolean(KEY_DIAGRAM_WORDS, false),
             systemClipboard = prefs.getBoolean(KEY_SYSTEM_CLIPBOARD, true),
+            introduction = if ((application as NibTeXaApplication).services.let { it.introduce && it.startInLibrary } && !prefs.getBoolean(KEY_INTRODUCED, false)) Introduction.CHECKING else Introduction.NONE,
+            tips = prefs.getStringSet(KEY_TIPS, null).orEmpty().mapNotNull { name -> Tip.entries.firstOrNull { it.name == name } }.toSet(),
             penKinds = Pen.entries.mapNotNull { pen -> PenKind.entries.firstOrNull { it.name == prefs.getString(KEY_PEN_KIND + pen.name, null) }?.let { pen to it } }.toMap(),
         ),
     )
@@ -386,7 +393,11 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
                 false
             }
             _state.update { it.copy(handwritingReady = ready) }
-            if (!ready && services.prepareRecognition) withContext(Dispatchers.Main) { downloadHandwriting() }
+            if (!ready && services.prepareRecognition) {
+                // A first run asks about it in the introduction, which starts it at the end (Phase 42).
+                val introduced = _state.first { it.introduction != Introduction.CHECKING }.introduction == Introduction.NONE
+                if (introduced && prefs.getBoolean(KEY_HANDWRITING_WANTED, true)) withContext(Dispatchers.Main) { downloadHandwriting() }
+            }
         }
         _state.update { it.copy(modelInstalled = modelIsOnDevice(), autoBackupFolder = prefs.getString(KEY_BACKUP_FOLDER, null), lastAutoBackup = prefs.getLong(KEY_LAST_AUTO_BACKUP, 0L)) }
         if (services.prepareRecognition) {
@@ -407,6 +418,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             // The app opens on the library (Phase 12). Tests can start in the last booklet instead.
             if (services.startInLibrary) {
                 refreshLibrary()
+                introduceIfNew()
                 return@launch
             }
             val opened = try {
@@ -582,7 +594,10 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
     // ---- Tools and ink --------------------------------------------------------------------
 
-    fun setTool(tool: Tool) = _state.update { it.copy(tool = tool, selection = emptySet(), selectedTyped = emptySet(), pasteOffer = null) }
+    fun setTool(tool: Tool) {
+        _state.update { it.copy(tool = tool, selection = emptySet(), selectedTyped = emptySet(), pasteOffer = null) }
+        tipSeen(Tip.PENS)
+    }
 
     /**
      * The next tool along the pen bar, after the last the first again: the folded pen bar's long
@@ -1655,10 +1670,12 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         fitTypedContent()
     }
 
+    /** Adds a page at the end of the booklet, on the same paper as the page before it. */
     fun addPage() {
         val b = booklet ?: return
         viewModelScope.launch {
-            val page = withContext(Dispatchers.IO) { services.repository.addPage(b.id, pageIds.size) }
+            val paper = pageIds.lastOrNull()?.let { editors[it]?.page?.paper } ?: Paper.BLANK
+            val page = withContext(Dispatchers.IO) { services.repository.addPage(b.id, pageIds.size, paper) }
             pageIds += page.id
             editors[page.id] = PageEditor(page)
             _state.update { it.copy(pageCount = pageIds.size) }
@@ -1750,6 +1767,65 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // ---- The introduction (Phase 42) ----------------------------------------------------------
+
+    /** Once the library is known: the introduction is for a new user, not for someone whose notes are already here. */
+    private fun introduceIfNew() {
+        val now = _state.value
+        if (now.introduction != Introduction.CHECKING) return
+        val new = now.library.isEmpty() && now.folders.isEmpty() && now.trash.isEmpty()
+        if (!new) prefs.edit().putBoolean(KEY_INTRODUCED, true).apply()
+        _state.update { it.copy(introduction = if (new) Introduction.SHOWN else Introduction.NONE) }
+    }
+
+    /** From Settings: the same pages again, over the library. */
+    fun showIntroduction() {
+        if (_state.value.screen == Screen.BOOKLET) closeBooklet()
+        _state.update { it.copy(introduction = Introduction.SHOWN, introductionAgain = true) }
+    }
+
+    /**
+     * Leaves the introduction. [handwriting] downloads the handwriting language if it is missing, [sample] adds the sample booklet,
+     * and [setUp] says the page of things to set up was reached, which offers backups, so the reminder can wait.
+     */
+    fun endIntroduction(handwriting: Boolean, sample: Boolean, setUp: Boolean) {
+        val now = _state.value
+        if (now.introduction != Introduction.SHOWN) return
+        // Closing it when it was asked for again changes nothing.
+        val tips = if (setUp || !now.introductionAgain) Tip.entries.toSet() else now.tips
+        prefs.edit().apply {
+            putBoolean(KEY_INTRODUCED, true)
+            putStringSet(KEY_TIPS, tips.map { it.name }.toSet())
+            if (setUp || !now.introductionAgain) putBoolean(KEY_HANDWRITING_WANTED, handwriting)
+            if (setUp) putLong(KEY_BACKUP_REMINDED, System.currentTimeMillis())
+        }.apply()
+        _state.update { it.copy(introduction = Introduction.NONE, introductionAgain = false, tips = tips) }
+        if (handwriting && now.handwritingReady == false) downloadHandwriting()
+        if (sample) addSampleBooklet()
+    }
+
+    private fun addSampleBooklet() {
+        viewModelScope.launch {
+            try {
+                val pages = withContext(Dispatchers.Default) { sampleBooklet { text(it) } }
+                withContext(Dispatchers.IO) { services.repository.importBooklet(text(R.string.sample_title), null, pages, SAMPLE_COVER) }
+                refreshLibrary()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Adding the sample booklet failed", e)
+                _state.update { it.copy(message = text(R.string.save_failed, e.message.orEmpty())) }
+            }
+        }
+    }
+
+    /** [tip] was dismissed, or its advice was taken. */
+    fun tipSeen(tip: Tip) {
+        if (tip !in _state.value.tips) return
+        _state.update { it.copy(tips = it.tips - tip) }
+        prefs.edit().putStringSet(KEY_TIPS, _state.value.tips.map { it.name }.toSet()).apply()
+    }
+
     // ---- Preview in the library (Phase 40) ---------------------------------------------------
 
     private var peeking: Job? = null
@@ -1761,6 +1837,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     fun peek(booklet: BookletSummary, hit: SearchHit? = null) {
         peeking?.cancel()
         nextSlide = null
+        tipSeen(Tip.HOLD)
         _state.update { it.copy(peek = BookletPeek(booklet, hit)) }
         peeking = viewModelScope.launch {
             val ids = try {
@@ -1820,7 +1897,10 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** Opens or closes the results panel of the open booklet. Closing it also closes the region being edited. */
-    fun setResultsOpen(open: Boolean) = _state.update { it.copy(resultsOpen = open, editingRegionId = if (open) it.editingRegionId else null) }
+    fun setResultsOpen(open: Boolean) {
+        _state.update { it.copy(resultsOpen = open, editingRegionId = if (open) it.editingRegionId else null) }
+        if (open && waiting(_state.value.page) > 0) tipSeen(Tip.RESULT)
+    }
 
     /**
      * Opens a booklet from the library. The one already open is shown as it was left. From a search result ([hit], Phase 28)
@@ -2722,6 +2802,10 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         /** A stroke this near a diagram, in page units (about an inch), is part of it. */
         private const val DIAGRAM_JOIN = 150f
         private const val KEY_LIBRARY_TREE = "library_tree"
+        private const val KEY_INTRODUCED = "introduced"
+        private const val KEY_TIPS = "tips_left"
+        private const val KEY_HANDWRITING_WANTED = "handwriting_wanted"
+        private const val SAMPLE_COVER = 1
         private const val KEY_OPEN_BRANCHES = "library_open_branches"
         private const val KEY_TRASH_AUTO_EMPTY = "trash_auto_empty"
         private const val KEY_SYSTEM_CLIPBOARD = "system_clipboard"

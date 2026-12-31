@@ -47,5 +47,6 @@ NibTeXa was built in numbered phases. Code comments such as "Phase 26" refer to 
 | 39 | 2026-12-30 | The library can be a folder tree instead of cards |
 | 40 | 2026-12-30 | Press and hold a booklet for its pages as a slide show, with its options beside or below. The library's header fits a phone |
 | 41 | 2026-12-30 | One look for menus, settings and dialogs: an icon on every choice, settings in groups, and shorter descriptions. An open booklet's menu can be reached on a phone |
+| 42 | 2026-12-30 | An introduction for new users: three pictures, what can be set up, a sample booklet, and three tips |
 
 Migrations keep notes from every earlier database schema readable (`storage/NotebookDatabase.kt`), and the backup reader keeps every earlier format version (`core/export/Backup.kt`).

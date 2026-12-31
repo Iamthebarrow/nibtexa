@@ -103,6 +103,7 @@ object NibIcons {
     val PenButton = stroke("pen button", "M4 20l1.2-4.8L16 4.4a2 2 0 0 1 2.8 0l.8.8a2 2 0 0 1 0 2.8L8.8 18.8z", "M12.2 11.8l2.4-2.4", width = 2f)
     val PenButtonSecond = stroke("second pen button", "M4 20l1.2-4.8L16 4.4a2 2 0 0 1 2.8 0l.8.8a2 2 0 0 1 0 2.8L8.8 18.8z", "M9.6 14.4l1.4-1.4M13.4 10.6l1.4-1.4", width = 2f)
     val Load = stroke("load", "M12 3v12", "M7 10l5 5 5-5", "M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4", width = 2.2f)
+    val Help = stroke("help", "M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 1 1 0-17z", "M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.7", filled = listOf(dot(12f, 16.6f, 1.1f)))
     val Licence = stroke("licence", SHEET, "M9 10h6M9 13.5h6M9 17h3")
     val Nothing = stroke("nothing", "M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16z", "M6.5 6.5l11 11")
     val Heading = stroke("heading", "M6 5v14M18 5v14M6 12h12", width = 2.2f)

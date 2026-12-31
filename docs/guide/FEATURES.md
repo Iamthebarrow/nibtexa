@@ -2,6 +2,12 @@
 
 How NibTeXa works, and what it doesn't do yet.
 
+## Starting out
+
+The first time the app opens, three short pages show what it does, and a fourth offers what is worth setting up: the handwriting language, math recognition, your author name and automatic backups. All of it is optional, and in Settings too. A sample booklet, **Welcome to NibTeXa**, has an equation, a graph and a diagram to try things on, and can be deleted like any other.
+
+Three tips follow, each shown once: in the library, when you first open a booklet, and when your writing has first been read. To see the introduction again, choose **Show the introduction** in Settings.
+
 ## The library
 
 The app opens on your booklets, newest first, each with a picture of its first page. You can create, rename, duplicate and delete them, sort them into one level of folders, and search everything that has been recognized.
@@ -14,7 +20,7 @@ Deleted booklets stay in the **Trash** for 30 days, unless you turn that off in 
 
 ## Pages
 
-- **Paper:** blank, ruled or grid, in A4, A5, US Letter and US Legal, portrait or landscape.
+- **Paper:** blank, ruled or grid, in A4, A5, US Letter and US Legal, portrait or landscape. A new page has the same paper as the page before it.
 - **Margins:** Cheat sheet, Narrow, Normal or Wide, for a booklet or a single page. Ink, pictures and moved content stay inside them. A stroke that crosses the margin is cut there.
 - **Zoom and pan:** pinch with two fingers. One finger moves the page unless finger drawing is on. The **Move** tool moves it with any pointer.
 - **Columns:** detected from your writing, or set in **Page layout…**.

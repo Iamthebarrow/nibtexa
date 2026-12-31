@@ -42,6 +42,8 @@ class NibTeXaApplication : Application() {
         val cleanPictures: Boolean = false,
         /** Remembers what was opening when the app crashed (Phase 38); null: the app's own. Tests keep theirs apart. */
         val crashGuard: CrashGuard? = null,
+        /** Show the introduction, and its tips, when the app opens for the first time (Phase 42). Off in tests of anything else. */
+        val introduce: Boolean = false,
     )
 
     private var current: Services? = null
@@ -115,6 +117,7 @@ class NibTeXaApplication : Application() {
             bundledModel = bundled,
             prepareRecognition = true,
             cleanPictures = true,
+            introduce = true,
         )
     }
 

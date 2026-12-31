@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -211,8 +212,10 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
     )
 
     Box(modifier.fillMaxSize().background(p.ground)) {
+        // The introduction (Phase 42) is instead of the library. Until it is known whether to show it, there is nothing.
+        if (state.introduction == Introduction.SHOWN) IntroductionScreen(state, viewModel)
         // Opening a booklet grows it out of the library; going back fades the library in.
-        AnimatedContent(
+        if (state.introduction == Introduction.NONE) AnimatedContent(
             state.screen,
             transitionSpec = {
                 if (targetState == Screen.BOOKLET) {
@@ -260,8 +263,11 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
             }
         }
         }
+        val compact = LocalWindowInfo.current.containerDpSize.width < COMPACT.dp
+        // Clear of the introduction's buttons, and on a phone of an open booklet's.
+        val clear = if (state.introduction == Introduction.SHOWN) 92.dp else if (compact && state.screen == Screen.BOOKLET && tipNow(state) != null) 224.dp else 24.dp
         Column(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp).widthIn(max = 720.dp),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = clear).widthIn(max = 720.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -269,6 +275,7 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
                 Toast(stringResource(R.string.model_setup_progress, percent), progress = true)
             }
             Messages(state, viewModel)
+            tipNow(state)?.let { tip -> TipCard(tip, onDone = { viewModel.tipSeen(tip) }) }
         }
     }
     if (choosingExport) {
@@ -877,7 +884,7 @@ private fun SelectionAction(icon: ImageVector, label: String, onClick: () -> Uni
 // ---- Results ---------------------------------------------------------------------------------
 
 /** Regions whose result waits for the user (scratch never does: it is only for search). */
-private fun waiting(page: Page) = page.regions.count { it.role != RegionRole.EXCLUDED && it.status == RecognitionStatus.RECOGNIZED && !page.isStale(it) }
+internal fun waiting(page: Page) = page.regions.count { it.role != RegionRole.EXCLUDED && it.status == RecognitionStatus.RECOGNIZED && !page.isStale(it) }
 
 @Composable
 private fun ResultsButton(state: NotebookUiState, viewModel: NotebookViewModel) {

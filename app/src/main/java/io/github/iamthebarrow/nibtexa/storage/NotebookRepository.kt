@@ -390,12 +390,12 @@ class NotebookRepository(
         null
     }
 
-    /** Adds an empty page at the end of the booklet and returns it. */
-    suspend fun addPage(bookletId: String, position: Int): Page = mutex.withLock {
-        val page = PageEntity("p-${newId()}", bookletId, position, nextStrokeId = 1, nextRegionNumber = 1)
+    /** Adds an empty page on [paper] at the end of the booklet and returns it. */
+    suspend fun addPage(bookletId: String, position: Int, paper: Paper = Paper.BLANK): Page = mutex.withLock {
+        val page = PageEntity("p-${newId()}", bookletId, position, nextStrokeId = 1, nextRegionNumber = 1, paper = paper.name)
         dao.upsertPage(page)
         storedStrokes[page.id] = emptyMap()
-        Page(page.id)
+        Page(page.id, paper = paper)
     }
 
     /**

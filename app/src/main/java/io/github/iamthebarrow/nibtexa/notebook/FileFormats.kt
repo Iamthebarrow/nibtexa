@@ -14,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -27,6 +28,17 @@ import io.github.iamthebarrow.nibtexa.ui.theme.NibRow
 
 /** What a format belongs to, which gives its icon a colour (Phase 41). */
 enum class FormatFamily { LATEX, MARKDOWN, PDF }
+
+/** The colours of [family]'s icons: the drawing, and the tile behind it. */
+@Composable
+internal fun formatColors(family: FormatFamily): Pair<Color, Color> {
+    val p = Nib.palette
+    return when (family) {
+        FormatFamily.LATEX -> p.primaryInk to p.primarySoft
+        FormatFamily.MARKDOWN -> p.math to p.mathChip
+        FormatFamily.PDF -> p.accent to p.accent.copy(alpha = 0.16f)
+    }
+}
 
 /** A format as [FormatDialog] lists it. */
 interface Format {
@@ -65,7 +77,6 @@ data class ImportReport(val title: String, val pages: Int, val warnings: List<St
 /** A list of formats to choose from, each with what it is for; choosing one closes the dialog. */
 @Composable
 fun FormatDialog(title: String, formats: List<Format>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    val p = Nib.palette
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -73,11 +84,7 @@ fun FormatDialog(title: String, formats: List<Format>, onPick: (Int) -> Unit, on
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).testTag(FORMAT_DIALOG_TAG)) {
                 formats.forEachIndexed { i, format ->
                     val name = stringResource(format.title)
-                    val (tint, soft) = when (format.family) {
-                        FormatFamily.LATEX -> p.primaryInk to p.primarySoft
-                        FormatFamily.MARKDOWN -> p.math to p.mathChip
-                        FormatFamily.PDF -> p.accent to p.accent.copy(alpha = 0.16f)
-                    }
+                    val (tint, soft) = formatColors(format.family)
                     NibRow(
                         title = name,
                         modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = name) { onPick(i) },

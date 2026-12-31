@@ -49,7 +49,7 @@ To try a release build on an x86_64 emulator: `./gradlew assembleRelease -Pnibte
 
 ## 4. Set up recognition
 
-- **Words:** the app downloads the English handwriting language, about 20 MB, when it opens. On mobile data it asks first, and Settings can download it too.
+- **Words:** the app downloads the English handwriting language, about 20 MB, after the introduction, unless you turn that off there. On mobile data it asks first, and Settings can download it too.
 - **Maths:** More → Settings → **Download math recognition…**. It's about 1.25 GB, so use Wi-Fi. See [model setup](MODEL_SETUP.md).
 
 Ink then groups into regions by itself after you pause. Turn this off with **Group ink into regions automatically** in Settings.
