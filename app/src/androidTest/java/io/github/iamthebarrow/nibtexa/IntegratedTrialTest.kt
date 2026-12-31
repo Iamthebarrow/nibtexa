@@ -1,5 +1,6 @@
 package io.github.iamthebarrow.nibtexa
 
+import android.security.NetworkSecurityPolicy
 import android.view.MotionEvent.TOOL_TYPE_STYLUS
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -9,17 +10,23 @@ import io.github.iamthebarrow.nibtexa.core.model.Pen
 import io.github.iamthebarrow.nibtexa.core.model.Stroke
 import io.github.iamthebarrow.nibtexa.core.model.notebook.RecognitionStatus
 import io.github.iamthebarrow.nibtexa.core.model.notebook.RegionRole
-import io.github.iamthebarrow.nibtexa.core.sync.SyncSettings
+import io.github.iamthebarrow.nibtexa.core.sync.github.FakeGitHub
+import io.github.iamthebarrow.nibtexa.core.sync.github.GitHubSignIn
+import io.github.iamthebarrow.nibtexa.core.sync.github.GitHubTokens
+import io.github.iamthebarrow.nibtexa.core.sync.github.SaveFormat
+import io.github.iamthebarrow.nibtexa.core.sync.github.SavePlace
+import io.github.iamthebarrow.nibtexa.core.sync.github.TokenBox
+import io.github.iamthebarrow.nibtexa.github.GitHubActivity
+import io.github.iamthebarrow.nibtexa.github.GitHubServices
+import io.github.iamthebarrow.nibtexa.github.GitHubUiState
+import io.github.iamthebarrow.nibtexa.github.GitHubViewModel
+import io.github.iamthebarrow.nibtexa.github.PlaceStore
 import io.github.iamthebarrow.nibtexa.ink.InkSurfaceView
 import io.github.iamthebarrow.nibtexa.ink.TestMotionEvents
 import io.github.iamthebarrow.nibtexa.notebook.NotebookUiState
 import io.github.iamthebarrow.nibtexa.notebook.NotebookViewModel
 import io.github.iamthebarrow.nibtexa.notebook.TestServicesRule
 import io.github.iamthebarrow.nibtexa.notebook.Tool
-import io.github.iamthebarrow.nibtexa.sync.SyncActivity
-import io.github.iamthebarrow.nibtexa.sync.SyncUiState
-import io.github.iamthebarrow.nibtexa.sync.SyncViewModel
-import io.github.iamthebarrow.nibtexa.sync.TestGitRemote
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,7 +34,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.util.UUID
 
 /**
  * The integrated acceptance trial (Phase 8, from the v0.1 proposal) on the real notebook
@@ -39,7 +45,7 @@ import java.util.UUID
  * 2. only the selected regions are converted, and the diagram never reaches the recognizer;
  * 3. the diagram is moved and captioned;
  * 4. the app restarts;
- * 5. the booklet is exported (with `source/`) and pushed to the test remote; the export is
+ * 5. the booklet is exported, and saved to a stand-in for GitHub; the export is
  *    copied to the app's external files for compiling on the host (see the Phase 8 outcome);
  * 6. the original strokes are intact and the diagram is in reading order.
  */
@@ -51,9 +57,9 @@ class IntegratedTrialTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext.applicationContext as NibTeXaApplication
     private val density = app.resources.displayMetrics.density
-    private val branch = "trial-${UUID.randomUUID().toString().take(8)}"
     private var notebook: ActivityScenario<MainActivity>? = null
-    private var sync: ActivityScenario<SyncActivity>? = null
+    private val github = FakeGitHub()
+    private var saving: ActivityScenario<GitHubActivity>? = null
 
     /** Row of the page (in pixels) where each piece is written, and what it "says". */
     private val rows = listOf(
@@ -73,10 +79,9 @@ class IntegratedTrialTest {
     @After
     fun tearDown() {
         notebook?.close()
-        sync?.close()
-        app.sync.settings.clear()
-        app.sync.tokens.clear()
-        app.sync.workDir.deleteRecursively()
+        saving?.close()
+        app.replaceGitHub(null)
+        github.close()
     }
 
     private fun state(): NotebookUiState {
@@ -191,14 +196,7 @@ class IntegratedTrialTest {
             }
         }
 
-        // 5. Export (with the editable source) and push.
-        app.sync.settings.save(
-            SyncSettings(
-                remoteUrl = TestGitRemote.URL_BASE, username = TestGitRemote.USERNAME, branch = branch,
-                authorName = "Trial", authorEmail = "trial@example.org", includeSource = true,
-            ),
-        )
-        app.sync.tokens.save(TestGitRemote.TOKEN)
+        // 5. Export, and save to GitHub.
         onVm { exportLatex(services.exportZipUri) }
         waitFor { state().message?.startsWith("LaTeX project saved") == true }
         val exported = services.unpackExport()
@@ -211,29 +209,38 @@ class IntegratedTrialTest {
         assertTrue(pageTex, pageTex.indexOf("includegraphics") in pageTex.indexOf("y[n]")..pageTex.indexOf("dot{x}"))
 
         val bookletId = state().bookletId
-        // The push goes to the plain-HTTP test remote, which release builds refuse by design;
-        // there the trial ends after the export (Git on release is covered by RealHostSyncTest).
-        if (!TestGitRemote.allowsHttp()) {
-            android.util.Log.i("IntegratedTrial", "push step skipped: this build refuses plain HTTP remotes")
-            return
-        }
+        // The stand-in speaks plain HTTP, which release builds refuse by design; there the trial ends after the export.
+        if (!NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted("127.0.0.1")) return
         notebook!!.close()
         notebook = null
-        sync = ActivityScenario.launch(SyncActivity.intent(app, bookletId))
-        TestGitRemote(File(app.cacheDir, "trial-remote")).assumeRunning()
-        fun syncState(): SyncUiState {
-            lateinit var s: SyncUiState
-            sync!!.onActivity { s = ViewModelProvider(it)[SyncViewModel::class.java].state.value }
+        val repo = github.add(FakeGitHub.FakeRepo("ada/notes"), mapOf("readme.md" to "hello"))
+        val places = File(app.cacheDir, "trial-places.json").apply { delete() }
+        val box = object : TokenBox {
+            private var held: GitHubTokens? = null
+            override fun load() = held
+            override fun save(tokens: GitHubTokens) { held = tokens }
+            override fun clear() { held = null }
+        }
+        val own = GitHubServices(github.config, box, PlaceStore(places))
+        own.session.signedIn((own.signIn.check(own.signIn.start()) as GitHubSignIn.Answer.Done).tokens)
+        own.places.save(bookletId, SavePlace("ada/notes", "main", "trial", "Trial", setOf(SaveFormat.PDF, SaveFormat.LATEX)))
+        app.replaceGitHub(own)
+        saving = ActivityScenario.launch(GitHubActivity.intent(app, bookletId))
+        fun saveState(): GitHubUiState {
+            lateinit var s: GitHubUiState
+            saving!!.onActivity { s = ViewModelProvider(it)[GitHubViewModel::class.java].state.value }
             return s
         }
-        fun onSync(block: SyncViewModel.() -> Unit) = sync!!.onActivity { ViewModelProvider(it)[SyncViewModel::class.java].block() }
-        waitFor(30_000) { syncState().step == null }
-        onSync { prepare() }
-        waitFor(30_000) { syncState().step == null && syncState().plan != null }
-        onSync { commitAndPush() }
-        waitFor(30_000) { syncState().step == null && syncState().pending == null && syncState().status?.startsWith("Pushed") == true }
-        val remote = TestGitRemote(File(app.cacheDir, "trial-remote")).files(branch)
-        val prefix = "nibtexa/$bookletId/"
-        assertTrue(remote.keys.toString(), "${prefix}main.tex" in remote && "${prefix}source/booklet.json" in remote && remote.keys.any { it.startsWith("${prefix}assets/") })
+        waitFor { saveState().canSave }
+        saving!!.onActivity { ViewModelProvider(it)[GitHubViewModel::class.java].save() }
+        waitFor(30_000) { saveState().busy == null && saveState().savedUrl != null }
+        places.delete()
+        val saved = github.files(repo)
+        assertEquals("%PDF", saved.getValue("trial/Trial.pdf").decodeToString(0, 4))
+        for (file in exported.walkTopDown().filter { it.isFile }) {
+            val path = "trial/Trial/" + file.relativeTo(exported).invariantSeparatorsPath
+            assertTrue(path, saved[path].contentEquals(file.readBytes()))
+        }
+        assertEquals("hello", github.text(repo, "readme.md"))
     }
 }

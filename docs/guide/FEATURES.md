@@ -107,11 +107,22 @@ LaTeX exports with a graph need `pgfplots`, which full TeX distributions and Ove
 - If the app crashes while opening a page, it says so at the next start, and doesn't draw that page until you choose **Open the page**. The rest of the booklet works as usual. You can back up first, or move the page to a new booklet. If the library itself was opening, booklets are shown without pictures of their pages until you choose **Show pictures**.
 - Uninstalling the app deletes everything in it, so back up first.
 
-## Git sync
+## Save to GitHub
 
-**Sync with Git…** commits and pushes each booklet's LaTeX project and PDF to a repository you set up, on any Git server. It only changes that booklet's folder, never force-pushes, and asks about generated files you edited elsewhere. Your access token is encrypted with the Android Keystore. See [ADR-0006](../decisions/ADR-0006-git-sync.md).
+**Save to GitHub…** in a booklet's menu puts it in one of your repositories.
 
-GitHub is the only host tested so far.
+1. **Sign in:** the app shows a short code. Type it on GitHub's page, on the tablet or any other device.
+2. **Choose repositories:** the first time, choose on GitHub which ones NibTeXa may use. It can't see the others.
+3. **Choose a folder,** or make a new one, then a file name, and any of PDF, LaTeX and Markdown.
+4. **Save.** The place is remembered, so next time it's one button.
+
+- **Where files go:** `Name.pdf` and `Name.md` in the folder, Markdown's pictures in `images/` beside it, and LaTeX in a folder of its own, `Name/`.
+- **If a file changed on GitHub,** nothing is saved until you choose: **Keep both** saves yours beside it with `.nibtexa` in its name, **Use mine** replaces it, and **Use GitHub's** leaves it.
+- **Other files are never touched,** and history is never overwritten.
+- **Changing the place, name or formats** leaves what was saved before where it is.
+- **Stopping, or losing the connection,** is safe: save again.
+
+It saves only when you tap **Save**, and doesn't bring changes from GitHub back into the app. **Sign out** is in the screen's menu. To take away NibTeXa's access altogether, remove it in GitHub's settings, under **Applications**. See [ADR-0009](../decisions/ADR-0009-github.md).
 
 ## Known limits
 

@@ -40,7 +40,7 @@ import java.time.LocalDate
 /**
  * The on-device PDF export (Phase 12) with the real document page: content renders, long
  * booklets flow onto more pages, unready booklets are refused, and output is byte-stable
- * (Git sync commits it). Since Phase 14 a cover page comes first, without a number, and
+ * (Save to GitHub sends it). Since Phase 14 a cover page comes first, without a number, and
  * equations can sit left, centred or right. The last PDF is kept as `pdf-test.pdf` in the app's files to look at.
  */
 @RunWith(AndroidJUnit4::class)

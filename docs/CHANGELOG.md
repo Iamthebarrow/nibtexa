@@ -49,5 +49,6 @@ NibTeXa was built in numbered phases. Code comments such as "Phase 26" refer to 
 | 41 | 2026-12-30 | One look for menus, settings and dialogs: an icon on every choice, settings in groups, and shorter descriptions. An open booklet's menu can be reached on a phone |
 | 42 | 2026-12-30 | An introduction for new users: three pictures, what can be set up, a sample booklet, and three tips |
 | 43 | 2026-12-30 | A new page has the paper of the page before it, or the one set for the booklet in Cover page and layout |
+| 44 | 2026-12-30 | Save to GitHub: sign in with a code, choose a repository and folder, and save as PDF, LaTeX or Markdown with one button from then on. It replaces Git sync, with its URL and token |
 
 Migrations keep notes from every earlier database schema readable (`storage/NotebookDatabase.kt`), and the backup reader keeps every earlier format version (`core/export/Backup.kt`).

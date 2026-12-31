@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>Write by hand on your tablet. Get clean LaTeX. Push it to Git.</strong>
+  <strong>Write by hand on your tablet. Get clean LaTeX. Save it to GitHub.</strong>
 </p>
 
 <p align="center">
@@ -75,7 +75,7 @@ NibTeXa is a notebook for Android tablets, made for maths, science and engineeri
 | **Page control** | Blank, ruled or grid paper, several page sizes, margins and two columns |
 | **Export** | PDF typeset on the tablet, LaTeX projects and Markdown |
 | **Import** | LaTeX and Markdown, and PDFs to write on |
-| **Git sync** | Commit and push to any Git server you set up; it never force-pushes |
+| **Save to GitHub** | Choose a repository and folder once, then save with one button; it never overwrites other changes without asking |
 
 The [feature guide](docs/guide/FEATURES.md) covers all of it, including the limits.
 
@@ -85,7 +85,7 @@ The [feature guide](docs/guide/FEATURES.md) covers all of it, including the limi
 2. **Ink groups into regions** by itself when you pause.
 3. **Maths and words are recognized** on the tablet.
 4. **You check and correct** each result.
-5. **Export** to PDF, LaTeX or Markdown, or push to your Git repository.
+5. **Export** to PDF, LaTeX or Markdown, or save to your GitHub repository.
 
 Your original ink is always kept, and a result that no longer matches its ink is marked out of date, never exported silently.
 
@@ -95,9 +95,9 @@ Your original ink is always kept, and a result that no longer matches its ink is
 |---|---|---|---|
 | **Handwritten words** | Google ML Kit, on the tablet | A language download of about 20 MB | [Usage metrics](docs/PRIVACY.md) to Google, not your handwriting |
 | **Handwritten maths** | [TexTeller](https://github.com/OleehyO/TexTeller), on the tablet | An optional [download of about 1.25 GB](docs/guide/MODEL_SETUP.md) from its authors, and about 1.7 GB of memory | Nothing |
-| **Git sync** | JGit, on the tablet | A remote you set up | Only what you push, only where you choose |
+| **Saving to GitHub** | GitHub | A GitHub account, and signing in | Only what you save, only where you choose |
 
-Everything except these downloads, Git sync and ML Kit's metrics works offline. The math model works best with 6 GB of memory or more, and everything else runs without it.
+Everything except these downloads, saving to GitHub and ML Kit's metrics works offline. The math model works best with 6 GB of memory or more, and everything else runs without it.
 
 ## Get started
 
@@ -126,7 +126,6 @@ On Windows, run `gradlew.bat` or use Git Bash. [Testing](docs/development/TESTIN
   <img alt="Room" src="https://img.shields.io/badge/Room-2F7A74">
   <img alt="ONNX Runtime" src="https://img.shields.io/badge/ONNX%20Runtime-005CED?logo=onnx&logoColor=white">
   <img alt="MathLive" src="https://img.shields.io/badge/MathLive-2F63A8">
-  <img alt="JGit" src="https://img.shields.io/badge/JGit-F05032?logo=git&logoColor=white">
 </p>
 
 Most of the logic is in pure Kotlin modules, tested on the JVM. See [Architecture](docs/development/ARCHITECTURE.md) and the [decision records](docs/decisions/README.md) for why each piece was chosen.

@@ -9,10 +9,10 @@ NibTeXa is an Android app in Kotlin and Jetpack Compose. Most logic is in pure K
 | `:core:model` | The stroke model with pens, input rules (`StrokeCapture`), undo and redo, JSON and InkML, LaTeX token normalization, and the notebook model: `Page`, `Region`, `PageEditor`, `Lasso`, `Eraser`, `AutoRegions`, `Diagram`, `Graph` |
 | `:core:export` | LaTeX, Markdown and import, with golden-file tests. `Flow` builds the document once for every output. Backup files |
 | `:core:recognition` | The recognition pipeline: stroke renderer, TexTeller preprocessing, decoding, tokenizer, checked against Python fixtures. The `TextRecognizer` contract |
-| `:core:sync` | Git sync on JGit, tested against local bare repositories |
+| `:core:sync` | Saving to GitHub: signing in, the REST API and the rules for a save, tested against a stand-in server. Also `GitSync` on JGit, which the app no longer uses |
 | `:core:maths` | Reads an equation's LaTeX into a function and samples it into a curve. No dependencies |
 | `:feature:mathedit` | MathLive in a [locked-down local WebView](../design/MATH_BRIDGE.md), with a typed message bridge |
-| `:app` | The notebook UI, Room storage and autosave, the Git sync screen, ONNX Runtime and ML Kit |
+| `:app` | The notebook UI, Room storage and autosave, the GitHub screen, ONNX Runtime and ML Kit |
 | `:spike:recognition` | An evaluation-only device test for ONNX Runtime. Never a dependency of `:app` |
 
 `tools/` holds the recognition evaluation harness, a Docker Git test remote and the secrets scan.
@@ -31,7 +31,7 @@ NibTeXa is an Android app in Kotlin and Jetpack Compose. Most logic is in pure K
 
 **One document for all outputs.** `core/export/Flow.kt` joins paragraphs and marks inline maths, lists, theorems, columns and page breaks, then LaTeX, PDF and the reading view all use it. See [Exports](../design/EXPORTS.md).
 
-**Git sync only touches its own folder.** It uses a bare working copy, builds commits from objects, changes only `<folder>/<booklet>/`, never force-pushes, and tracks outside edits in `.nibtexa-sync.json`.
+**Saving to GitHub touches only the booklet's own files.** It remembers the id of each file it wrote, asks about any that differ, makes one commit, and never forces the branch. See [ADR-0009](../decisions/ADR-0009-github.md).
 
 ## Storage
 

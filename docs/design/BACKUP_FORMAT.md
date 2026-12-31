@@ -33,4 +33,4 @@ Pictures are copied in, then all booklets are inserted in one database transacti
 
 ## Not included
 
-The Git settings and token are never in a backup, and a backup isn't encrypted. Android's own backup is turned off for the app.
+The GitHub sign-in, and where booklets are saved on GitHub, are never in a backup, and a backup isn't encrypted. Android's own backup is turned off for the app.

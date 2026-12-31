@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    `java-test-fixtures` // the stand-in GitHub server, which the app's device tests use too
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -22,4 +23,6 @@ dependencies {
     implementation(libs.jgit)
 
     testImplementation(libs.junit)
+
+    testFixturesImplementation(libs.kotlinx.serialization.json)
 }

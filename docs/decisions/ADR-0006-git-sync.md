@@ -1,6 +1,6 @@
 # ADR-0006: Git sync
 
-- **Status:** Accepted
+- **Status:** The screens and the sign-in were replaced by [ADR-0009](ADR-0009-github.md) on 2026-12-30. `GitSync` is still in `:core:sync`, and the app no longer uses it
 - **Date:** 2026-10-27
 
 ## Context

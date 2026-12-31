@@ -42,6 +42,7 @@ nav = [
         { "ADR-0006: Git sync" = "decisions/ADR-0006-git-sync.md" },
         { "ADR-0007: Text and regions" = "decisions/ADR-0007-text-recognition-and-auto-regions.md" },
         { "ADR-0008: Maths engine" = "decisions/ADR-0008-maths-engine.md" },
+        { "ADR-0009: Saving to GitHub" = "decisions/ADR-0009-github.md" },
     ]},
     { "Changelog" = "CHANGELOG.md" },
 ]

@@ -1,4 +1,4 @@
-package io.github.iamthebarrow.nibtexa.sync
+package io.github.iamthebarrow.nibtexa.github
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -12,13 +12,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The Git access token, encrypted with an AES-GCM key that lives in the Android Keystore and
+ * A sign-in, encrypted with an AES-GCM key that lives in the Android Keystore and
  * never leaves it. Only the ciphertext is stored, in [file] (no-backup storage). The token is
  * never logged; callers must not log it either.
  */
-class TokenStore(private val file: File, private val alias: String = KEY_ALIAS) {
-
-    val hasToken: Boolean get() = file.isFile
+class TokenStore(private val file: File, private val alias: String) {
 
     fun save(token: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
@@ -71,7 +69,6 @@ class TokenStore(private val file: File, private val alias: String = KEY_ALIAS) 
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "nibtexa-git-token"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val TAG_BITS = 128
     }

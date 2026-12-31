@@ -94,7 +94,7 @@ class MathCapture(private val activity: Activity) {
     /**
      * Draws the band of the page at [top] until two draws, a frame apart, are identical. The
      * WebView redraws asynchronously after a resize, so a single draw may catch it half done; this
-     * also makes the PDF the same bytes every time (Git sync commits it).
+     * also makes the PDF the same bytes every time (it is saved to GitHub).
      */
     private suspend fun stableCapture(host: MathPageHost, width: Int, height: Int, top: Float): Bitmap {
         fun draw() = createBitmap(width, height).also { bitmap ->

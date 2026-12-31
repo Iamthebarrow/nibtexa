@@ -1,6 +1,8 @@
 # Git test remote
 
-A throwaway Git smart-HTTP server for the sync tests in `:app`. It serves one
+**Not used since Phase 44**, when saving to GitHub replaced Git sync (ADR-0009).
+
+A throwaway Git smart-HTTP server for the sync tests that were in `:app`. It serves one
 repository, `notes.git`, behind HTTP Basic auth with fixed test credentials:
 
 - username `nibtexa`

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Network access exists only for Git sync (ADR-0006), which the user starts explicitly.
+  Network access exists for saving to GitHub (ADR-0009), which the user starts, and for the recognition downloads.
   HTTPS only, system certificate authorities only (no user-added CAs).
 -->
 <network-security-config>

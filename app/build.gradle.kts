@@ -132,7 +132,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4.accessibility) // Accessibility Test Framework checks (Phase 8)
     androidTestImplementation(libs.androidx.room.testing)
-    androidTestImplementation(libs.jgit) // the sync tests edit the test remote "from elsewhere"
+    androidTestImplementation(testFixtures(project(":core:sync"))) // the stand-in for GitHub
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

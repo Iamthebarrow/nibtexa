@@ -1,12 +1,12 @@
 # Privacy
 
-What NibTeXa sends off the device, and when. NibTeXa has no accounts or ads, and its developer receives none of your data. For questions, open an issue at
+What NibTeXa sends off the device, and when. NibTeXa has no accounts of its own or ads, and its developer receives none of your data. For questions, open an issue at
 https://github.com/Iamthebarrow/nibtexa/issues.
 
 ## Your notes
 
 Notes, ink, recognition results and exports stay on the device. They leave
-it only when you run **Git sync** to a remote you configured, or make a backup, which goes where you choose. Automatic backups go to the folder you pick.
+it only when you save a booklet to GitHub, or make a backup, which goes where you choose. Automatic backups go to the folder you pick.
 
 Importing reads only the file you pick in the system file
 picker (and, for a project `.zip`, the `.tex` or `.md` files and pictures
@@ -30,8 +30,16 @@ clipboard as plain text, where other apps you open may read them. Turn off **Als
 copy to other apps** in Settings to stop that. Ink, pictures and graphs never go
 there.
 
-If you turn on the sync setting that uses library folders, the names of
-those folders become part of the path in your repository. It is off by default.
+## Saving to GitHub
+
+This is optional, and nothing is sent until you sign in and tap **Save**.
+
+- **You sign in on GitHub's own page,** with a code. The app never sees your password. It keeps GitHub's sign-in on the device, encrypted with a key in the Android Keystore, and sends it only to GitHub. **Sign out** deletes it.
+- **NibTeXa can use only the repositories you choose on GitHub.** It reads their names, branches and folders, to show them to you.
+- **A save sends** the booklet in the formats you chose, the folder and file name, and its title in the commit's description. GitHub records it under your account. In a public repository, anyone can see it.
+- **It goes straight from the device to GitHub,** under [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). The developer receives nothing.
+
+## Links
 
 Links you add to your notes are only web or mail addresses. Tapping
 one in the reading view opens it in your browser or mail app; nothing is
@@ -72,9 +80,9 @@ The model isn't part of the app. If you choose **Download math recognition…**,
 
 ## Permissions
 
-`INTERNET`, for Git sync, these downloads and ML Kit's own traffic. `ACCESS_NETWORK_STATE`, to tell a metered connection from Wi-Fi. Libraries in the app, ML Kit among them, add a few more for their own work; none reads your files or location.
+`INTERNET`, for saving to GitHub, these downloads and ML Kit's own traffic. `ACCESS_NETWORK_STATE`, to tell a metered connection from Wi-Fi. Libraries in the app, ML Kit among them, add a few more for their own work; none reads your files or location.
 
 ## Your rights over your notes
 
 Everything is in the app's private storage on your device. Deleting a booklet for good, or uninstalling the app, removes it, and it can't then be recovered unless you have a backup or a
-copy in your repository. What you pushed with Git sync stays on the server you chose, under that server's terms.
+copy in your repository. What you saved to GitHub stays there until you delete it there. NibTeXa's access can be removed in GitHub's settings, under Applications.

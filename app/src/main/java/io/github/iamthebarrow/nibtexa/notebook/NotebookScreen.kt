@@ -138,7 +138,7 @@ import io.github.iamthebarrow.nibtexa.ink.TypedMath
 import io.github.iamthebarrow.nibtexa.ink.typedContent
 import io.github.iamthebarrow.nibtexa.ink.typedMaths
 import io.github.iamthebarrow.nibtexa.recognition.HANDWRITING_PACK_SIZE_MB
-import io.github.iamthebarrow.nibtexa.sync.SyncActivity
+import io.github.iamthebarrow.nibtexa.github.GitHubActivity
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
 import io.github.iamthebarrow.nibtexa.ui.theme.NibChip
 import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
@@ -631,7 +631,7 @@ private fun TopBar(state: NotebookUiState, viewModel: NotebookViewModel, exports
             }
         }
         AppMenu(state, viewModel) { close ->
-            // Export asks for the format (Phase 18); the cover and Git sync are here.
+            // Export asks for the format (Phase 18); the cover and GitHub are here.
             NibMenuItem(
                 stringResource(R.string.insert_picture),
                 NibIcons.Picture,
@@ -647,7 +647,7 @@ private fun TopBar(state: NotebookUiState, viewModel: NotebookViewModel, exports
             NibMenuDivider()
             NibMenuItem(stringResource(R.string.page_layout), NibIcons.PageLayout, onClick = { close(); pageLayout = true }, enabled = !state.pageHeld)
             NibMenuItem(stringResource(R.string.cover_layout), NibIcons.Cover, onClick = { close(); coverDialog = true })
-            NibMenuItem(stringResource(R.string.sync_open), NibIcons.Sync, onClick = { close(); viewModel.whenSaved { id -> context.startActivity(SyncActivity.intent(context, id)) } })
+            NibMenuItem(stringResource(R.string.github_open), NibIcons.Sync, onClick = { close(); viewModel.whenSaved { id -> context.startActivity(GitHubActivity.intent(context, id)) } })
             NibMenuDivider()
             NibMenuItem(stringResource(R.string.clear_page), NibIcons.ClearPage, onClick = { close(); viewModel.clearInk() }, enabled = state.page.ink.strokes.isNotEmpty() && !state.pageHeld, danger = true)
         }

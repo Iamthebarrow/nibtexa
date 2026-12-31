@@ -7,7 +7,7 @@ NibTeXa is a notebook for writing by hand on an Android tablet, made for maths, 
 • Export to PDF, LaTeX and Markdown, in columns and with your own margins
 • Import LaTeX, Markdown and PDFs to write on
 • Automatic backups to a folder you choose
-• Commit and push to any Git server you set up
+• Save to a folder in your GitHub repository
 
 No accounts and no ads.
 

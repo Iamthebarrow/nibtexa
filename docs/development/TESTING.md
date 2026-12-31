@@ -17,14 +17,14 @@ Run from the repository root. On Windows, use Git Bash.
 
 Reports are in `app/build/reports/` and `app/build/outputs/androidTest-results/`.
 
-**A Gradle connected run uninstalls the app,** which wipes its data, model and saved token. To keep them, install the app and test APKs, and run a class at a time:
+**A Gradle connected run uninstalls the app,** which wipes its data, model and GitHub sign-in. To keep them, install the app and test APKs, and run a class at a time:
 
 ```sh
 adb shell am instrument -w -e class io.github.iamthebarrow.nibtexa.notebook.EraserDeviceTest \
   io.github.iamthebarrow.nibtexa.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-`SyncTest`, `IntegratedTrialTest` and `RealHostSyncTest` clear the saved sync settings and token, or use a real Git host, so leave them out unless that's what you want.
+`GitHubScreenTest` and `IntegratedTrialTest` save to `FakeGitHub`, a stand-in that runs inside the test, so they need no account or network and leave a saved sign-in alone.
 
 ## The emulator
 
@@ -54,7 +54,6 @@ For long runs, start it with `-gpu swiftshader_indirect`, as its freezes come fr
 
 ## Optional test data
 
-- **Git sync on the emulator** needs the Docker remote and `adb reverse tcp:18080 tcp:18080` ([tools/git-test-remote](https://github.com/Iamthebarrow/nibtexa/blob/main/tools/git-test-remote/README.md)). Without it those tests skip.
 - **Recognition tests** use fixtures in `/data/local/tmp/nibtexa-spike/` and `nibtexa-e2e/`, made by `tools/recognition-eval`, and skip without them. Handwriting datasets stay outside the repository.
 - **The tokenizer check** runs when `NIBTEXA_TEXTELLER_DIR` points at a model folder.
 

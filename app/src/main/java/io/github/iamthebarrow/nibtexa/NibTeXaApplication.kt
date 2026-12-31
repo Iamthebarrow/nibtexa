@@ -3,7 +3,12 @@ package io.github.iamthebarrow.nibtexa
 import android.app.Application
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
-import io.github.iamthebarrow.nibtexa.core.sync.RemotePolicy
+import io.github.iamthebarrow.nibtexa.core.sync.github.GitHubConfig
+import io.github.iamthebarrow.nibtexa.github.GitHubServices
+import io.github.iamthebarrow.nibtexa.github.NibTeXaOnGitHub
+import io.github.iamthebarrow.nibtexa.github.PlaceStore
+import io.github.iamthebarrow.nibtexa.github.SealedTokenBox
+import io.github.iamthebarrow.nibtexa.github.TokenStore
 import io.github.iamthebarrow.nibtexa.recognition.BundledModel
 import io.github.iamthebarrow.nibtexa.recognition.HandwritingPack
 import io.github.iamthebarrow.nibtexa.recognition.MlKitTextSource
@@ -14,8 +19,6 @@ import io.github.iamthebarrow.nibtexa.storage.CrashGuard
 import io.github.iamthebarrow.nibtexa.storage.NotebookDatabase
 import io.github.iamthebarrow.nibtexa.storage.NotebookRepository
 import io.github.iamthebarrow.nibtexa.storage.PictureStore
-import io.github.iamthebarrow.nibtexa.sync.SyncSettingsStore
-import io.github.iamthebarrow.nibtexa.sync.TokenStore
 import java.io.File
 
 /** App-wide services. Tests replace them with [replaceServices]. */
@@ -85,23 +88,29 @@ class NibTeXaApplication : Application() {
             settings.edit { putString(KEY_AUTHOR, value.trim()) }
         }
 
-    /** Git sync: settings, the encrypted token and the app-private working copy (ADR-0006). */
-    class SyncServices(
-        val settings: SyncSettingsStore,
-        val tokens: TokenStore,
-        val workDir: File,
-        val policy: RemotePolicy,
-    )
+    private var currentGitHub: GitHubServices? = null
 
-    val sync: SyncServices by lazy {
-        SyncServices(
-            settings = SyncSettingsStore(getSharedPreferences(SYNC_PREFS, MODE_PRIVATE)),
-            tokens = TokenStore(File(noBackupFilesDir, TOKEN_FILE)),
-            workDir = File(noBackupFilesDir, SYNC_DIR),
-            // Debug builds also accept plain HTTP, for the test remote on the developer machine
-            // (tools/git-test-remote, through adb reverse); network_security_config limits it to 127.0.0.1.
-            policy = if (resources.getBoolean(R.bool.allow_cleartext_git)) RemotePolicy(setOf("https", "http")) else RemotePolicy.HTTPS_ONLY,
-        )
+    /** Saving to GitHub: the sign-in, encrypted, and where each booklet goes (ADR-0009). Neither is ever in a backup. */
+    val github: GitHubServices
+        @Synchronized get() = currentGitHub ?: GitHubServices(
+            config = GitHubConfig(NibTeXaOnGitHub.CLIENT_ID, NibTeXaOnGitHub.SLUG),
+            box = SealedTokenBox(TokenStore(File(noBackupFilesDir, GITHUB_TOKEN_FILE), GITHUB_KEY)),
+            places = PlaceStore(File(noBackupFilesDir, GITHUB_PLACES_FILE)),
+            forgetOldSync = ::forgetOldSync,
+        ).also { currentGitHub = it }
+
+    /** Tests sign in to a stand-in; null brings the real one back. */
+    @VisibleForTesting
+    @Synchronized
+    fun replaceGitHub(github: GitHubServices?) {
+        currentGitHub = github
+    }
+
+    /** Removes the token, settings and working copy of the Git sync that signing in to GitHub replaced (Phase 44). */
+    private fun forgetOldSync() {
+        TokenStore(File(noBackupFilesDir, "git-token.bin"), "nibtexa-git-token").clear()
+        deleteSharedPreferences("sync")
+        File(noBackupFilesDir, "git").deleteRecursively()
     }
 
     private fun defaultServices(): Services {
@@ -123,10 +132,10 @@ class NibTeXaApplication : Application() {
 
     companion object {
         const val MODELS_DIR = "models"
-        const val SYNC_PREFS = "sync"
         const val SETTINGS_PREFS = "settings"
         const val KEY_AUTHOR = "author"
-        const val TOKEN_FILE = "git-token.bin"
-        const val SYNC_DIR = "git"
+        const val GITHUB_TOKEN_FILE = "github-token.bin"
+        const val GITHUB_PLACES_FILE = "github-places.json"
+        private const val GITHUB_KEY = "nibtexa-github-token"
     }
 }

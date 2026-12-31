@@ -87,7 +87,7 @@ Graph the equations you've written. A curve follows when you correct its equatio
 
 ## Your notes stay yours
 
-Everything lives on your tablet. Export PDF, LaTeX projects and Markdown, import LaTeX, Markdown and PDFs to write on, keep automatic backups in a folder you choose, and commit to any Git server you set up.
+Everything lives on your tablet. Export PDF, LaTeX projects and Markdown, import LaTeX, Markdown and PDFs to write on, keep automatic backups in a folder you choose, and save to a GitHub repository.
 
 [What leaves the device, and when](PRIVACY.md)
 
@@ -128,9 +128,9 @@ Everything lives on your tablet. Export PDF, LaTeX projects and Markdown, import
 
     Blank, ruled or grid paper, several page sizes, margins and two columns.
 
-- **Git sync**
+- **Save to GitHub**
 
-    Commit and push to any Git server you set up. It never force-pushes.
+    Choose a repository and folder once, then save with one button.
 
 </div>
 

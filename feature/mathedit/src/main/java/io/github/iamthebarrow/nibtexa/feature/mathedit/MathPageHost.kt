@@ -35,7 +35,7 @@ enum class MathPage(val file: String) {
  * Owns one WebView showing a local math page, locked down for offline use:
  * - pages are served from the APK by [WebViewAssetLoader]; every other request is refused
  *   and recorded in [blockedRequests]. Network loads are blocked too: the app has the
- *   INTERNET permission for Git sync, so this must not rely on the permission being absent;
+ *   INTERNET permission for GitHub, so this must not rely on the permission being absent;
  * - no file or content access, no navigation away from the page, no new windows;
  * - the only bridge is a message listener restricted to the asset origin, and every message
  *   passes [MessageGate] before the [listener] sees it.

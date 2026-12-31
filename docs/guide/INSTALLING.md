@@ -62,6 +62,6 @@ A debug build, your own signed APK and a Google Play version are signed differen
 
 ## 6. What uninstalling deletes
 
-Everything the app stores is private to it and is removed on uninstall: notes, exports, the model, the handwriting language, and the Git settings and token. Android backup is turned off for the app.
+Everything the app stores is private to it and is removed on uninstall: notes, exports, the model, the handwriting language, and the GitHub sign-in. Android backup is turned off for the app.
 
-To keep your work, turn on **Back up automatically…** in Settings, or export it or push it with **Sync with Git…** first.
+To keep your work, turn on **Back up automatically…** in Settings, or export it or save it with **Save to GitHub…** first.

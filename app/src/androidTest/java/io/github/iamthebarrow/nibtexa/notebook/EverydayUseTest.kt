@@ -153,7 +153,7 @@ class EverydayUseTest {
     fun theBookletMenuHoldsOnlyTheBookletsThings() {
         waitFor { state().loaded }
         composeRule.onNodeWithContentDescription(string(R.string.more)).performClick()
-        listOf(R.string.insert_picture, R.string.clipboard, R.string.cover_layout, R.string.page_layout, R.string.sync_open, R.string.clear_page, R.string.settings).forEach {
+        listOf(R.string.insert_picture, R.string.clipboard, R.string.cover_layout, R.string.page_layout, R.string.github_open, R.string.clear_page, R.string.settings).forEach {
             composeRule.onNodeWithText(string(it)).assertIsDisplayed()
         }
         listOf(

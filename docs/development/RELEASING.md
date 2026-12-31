@@ -57,6 +57,16 @@ zensical serve
 
 Create the key as in [Installing](../guide/INSTALLING.md), and keep it and its password somewhere other than the build computer. Lose it, and you can't update what people have installed from GitHub. For Google Play, use it as your upload key, with Play App Signing.
 
+## The GitHub App
+
+**Save to GitHub…** needs a GitHub App, registered once under **Settings → Developer settings → GitHub Apps → New GitHub App**:
+
+- **Device flow** enabled, and **Webhook** off.
+- **Repository permissions:** Contents, read and write. Nothing else.
+- **Where can it be installed:** any account.
+
+Put its **Client ID**, and its name as in `github.com/apps/<name>`, in `github/GitHubServices.kt`. Both are public. Don't make a client secret or a private key, as the app needs neither. Without them the app builds, and says that GitHub isn't set up.
+
 ## Google Play
 
 The app already meets these technical rules, checked 2026-10-31: it targets API 37 ([36 or higher is required](https://support.google.com/googleplay/android-developer/answer/11926878)), its native libraries are aligned for 16 KB pages, and it's well under the [500 MB limit](https://support.google.com/googleplay/android-developer/answer/9859372). `bundleRelease` builds the bundle, for 64-bit ARM tablets.
@@ -70,8 +80,8 @@ In the Play Console:
 5. **Data safety:**
    - **The developer** receives nothing: no accounts, analytics or ads.
    - **ML Kit in the app** sends Google the usage metrics listed in [PRIVACY.md](../PRIVACY.md), so declare them, following [Google's disclosure](https://developers.google.com/ml-kit/android-data-disclosure).
-   - **Handwriting** stays on the device, and Git sync goes only where the user chooses.
-6. **Content rating, target audience and app access:** the questionnaires. Nothing needs a login, and there are no ads.
+   - **Handwriting** stays on the device, and saving to GitHub goes only where the user chooses.
+6. **Content rating, target audience and app access:** the questionnaires. Only saving to GitHub needs a login, which is optional, and there are no ads.
 7. **Foreground service:** ML Kit's WorkManager brings the `FOREGROUND_SERVICE` permission. If the Console asks about it, the app itself runs no foreground service.
 8. **Devices:** consider excluding phones, as the app is made and tested for tablets.
 9. **The closed test:** a [personal account made after November 13, 2023 needs at least 12 testers, opted in continuously for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465), before applying for production.
