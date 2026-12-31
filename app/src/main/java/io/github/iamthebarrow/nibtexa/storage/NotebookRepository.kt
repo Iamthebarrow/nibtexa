@@ -122,7 +122,7 @@ class NotebookRepository(
 
     /** How the booklet is set as a document (Phase 30). */
     suspend fun setDocumentStyle(id: String, style: DocumentStyle) = mutex.withLock {
-        dao.setDocumentStyle(id, style.titleOnFirstPage, style.numberedSections, style.runningHeader, style.margin.name)
+        dao.setDocumentStyle(id, style.titleOnFirstPage, style.numberedSections, style.runningHeader, style.margin.name, style.paper?.name)
     }
 
     /**
@@ -233,7 +233,7 @@ class NotebookRepository(
         val entity = BookletEntity(
             bookletId, booklet.title, details.updatedAt, details.cover, details.createdAt, details.author, details.mathAlign.name,
             sheet.size.name, sheet.landscape, sheet.customWidthInches, sheet.customHeightInches, deletedAt, details.folderId,
-            details.style.titleOnFirstPage, details.style.numberedSections, details.style.runningHeader, details.style.margin.name,
+            details.style.titleOnFirstPage, details.style.numberedSections, details.style.runningHeader, details.style.margin.name, details.style.paper?.name,
         )
         val pages = booklet.pages.map { page -> (if (keepIds) page.id else "p-${newId()}") to page }
         return StoredBooklet(
@@ -265,7 +265,7 @@ class NotebookRepository(
         val source = dao.booklet(id)?.let { load(it) } ?: return@withLock null
         val original = dao.booklet(id)
         val copy = BookletEntity("b-${newId()}", title, now(), original?.cover ?: 0, now(), original?.author, original?.mathAlign ?: MathAlign.CENTER.name)
-            .let { c -> original?.let { c.copy(sheet = it.sheet, landscape = it.landscape, customWidth = it.customWidth, customHeight = it.customHeight, folderId = it.folderId, titleOnFirstPage = it.titleOnFirstPage, numberedSections = it.numberedSections, runningHeader = it.runningHeader, pageMargin = it.pageMargin) } ?: c }
+            .let { c -> original?.let { c.copy(sheet = it.sheet, landscape = it.landscape, customWidth = it.customWidth, customHeight = it.customHeight, folderId = it.folderId, titleOnFirstPage = it.titleOnFirstPage, numberedSections = it.numberedSections, runningHeader = it.runningHeader, pageMargin = it.pageMargin, newPagePaper = it.newPagePaper) } ?: c }
         dao.insertBooklet(copy)
         source.pages.forEachIndexed { position, page ->
             val pageId = "p-${newId()}"
@@ -467,7 +467,7 @@ class NotebookRepository(
         updated = day(booklet.updatedAt),
         mathAlign = MathAlign.entries.firstOrNull { it.name == booklet.mathAlign } ?: MathAlign.CENTER,
         sheet = Sheet(SheetSize.entries.firstOrNull { it.name == booklet.sheet } ?: SheetSize.A4, booklet.landscape, booklet.customWidth, booklet.customHeight),
-    style = DocumentStyle(booklet.titleOnFirstPage, booklet.numberedSections, booklet.runningHeader, PageMargin.entries.firstOrNull { it.name == booklet.pageMargin } ?: PageMargin.NORMAL),
+    style = DocumentStyle(booklet.titleOnFirstPage, booklet.numberedSections, booklet.runningHeader, PageMargin.entries.firstOrNull { it.name == booklet.pageMargin } ?: PageMargin.NORMAL, Paper.entries.firstOrNull { it.name == booklet.newPagePaper }),
     )
 
     private fun day(millis: Long): LocalDate? = millis.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(zone()).toLocalDate() }

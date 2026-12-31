@@ -1670,11 +1670,11 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         fitTypedContent()
     }
 
-    /** Adds a page at the end of the booklet, on the same paper as the page before it. */
+    /** Adds a page at the end of the booklet, on the booklet's paper for new pages, or else the paper of the page before it. */
     fun addPage() {
         val b = booklet ?: return
         viewModelScope.launch {
-            val paper = pageIds.lastOrNull()?.let { editors[it]?.page?.paper } ?: Paper.BLANK
+            val paper = _state.value.documentStyle.paper ?: pageIds.lastOrNull()?.let { editors[it]?.page?.paper } ?: Paper.BLANK
             val page = withContext(Dispatchers.IO) { services.repository.addPage(b.id, pageIds.size, paper) }
             pageIds += page.id
             editors[page.id] = PageEditor(page)

@@ -48,6 +48,8 @@ data class BookletEntity(
     @ColumnInfo(defaultValue = "0") val runningHeader: Boolean = false,
     /** A `PageMargin` name (Phase 30). */
     @ColumnInfo(defaultValue = "NORMAL") val pageMargin: String = "NORMAL",
+    /** The `Paper` name new pages are on (Phase 43); null for the same as the page before. */
+    val newPagePaper: String? = null,
 )
 
 /** A folder in the library (Phase 27). Only one level: booklets go in folders, folders don't. */
@@ -262,8 +264,8 @@ interface NotebookDao {
     @Query("UPDATE booklet SET cover = :cover WHERE id = :id")
     suspend fun setCover(id: String, cover: Int)
 
-    @Query("UPDATE booklet SET titleOnFirstPage = :titleOnFirstPage, numberedSections = :numberedSections, runningHeader = :runningHeader, pageMargin = :pageMargin WHERE id = :id")
-    suspend fun setDocumentStyle(id: String, titleOnFirstPage: Boolean, numberedSections: Boolean, runningHeader: Boolean, pageMargin: String)
+    @Query("UPDATE booklet SET titleOnFirstPage = :titleOnFirstPage, numberedSections = :numberedSections, runningHeader = :runningHeader, pageMargin = :pageMargin, newPagePaper = :newPagePaper WHERE id = :id")
+    suspend fun setDocumentStyle(id: String, titleOnFirstPage: Boolean, numberedSections: Boolean, runningHeader: Boolean, pageMargin: String, newPagePaper: String?)
 
     @Query("UPDATE booklet SET author = :author, mathAlign = :mathAlign, sheet = :sheet, landscape = :landscape, customWidth = :customWidth, customHeight = :customHeight, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setBookletInfo(id: String, author: String?, mathAlign: String, sheet: String, landscape: Boolean, customWidth: Float, customHeight: Float, updatedAt: Long)
@@ -548,10 +550,11 @@ abstract class NotebookDatabase : RoomDatabase() {
          * - 13 (Phase 22): stroke.kind, the kind of pen.
          * - 14 (Phase 25): region.graph, a graph on the page.
          * - 19 (Phase 31): region.diagram, a clean figure on the page.
+         * - 20 (Phase 43): booklet.newPagePaper.
          * - 15 (Phase 26): the clip table, the clipboard.
          * - 16 (Phase 27): the folder table and booklet.folderId.
          */
-        const val VERSION = 19
+        const val VERSION = 20
         const val NAME = "notebook.db"
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -714,10 +717,17 @@ abstract class NotebookDatabase : RoomDatabase() {
             }
         }
 
+        /** New pages go on with the paper of the page before. */
+        val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE booklet ADD COLUMN newPagePaper TEXT")
+            }
+        }
+
         /** Cover colours in the theme (`NibPalette.covers`). */
         const val COVER_COUNT = 6
 
-        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
+        val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
 
         fun open(context: Context, name: String? = NAME): NotebookDatabase {
             val builder = if (name == null) {

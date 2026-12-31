@@ -741,6 +741,13 @@ private fun CoverDialog(state: NotebookUiState, viewModel: NotebookViewModel, on
                 }
                 SheetChoice(sheet) { sheet = it }
                 MarginChoice(style.margin) { style = style.copy(margin = it ?: PageMargin.NORMAL) }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.paper_new_pages), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NibChip(stringResource(R.string.paper_as_before), NibIcons.Pages, selected = style.paper == null, onClick = { style = style.copy(paper = null) })
+                        Paper.entries.forEach { paper -> NibChip(paperName(paper), paperIcon(paper), selected = style.paper == paper, onClick = { style = style.copy(paper = paper) }) }
+                    }
+                }
                 DocumentSwitch(NibIcons.TitleOnPage, R.string.style_title_on_page, style.titleOnFirstPage) { style = style.copy(titleOnFirstPage = it) }
                 DocumentSwitch(NibIcons.Numbered, R.string.style_numbered, style.numberedSections) { style = style.copy(numberedSections = it) }
                 DocumentSwitch(NibIcons.RunningHeader, R.string.style_header, style.runningHeader) { style = style.copy(runningHeader = it) }

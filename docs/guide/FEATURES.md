@@ -20,7 +20,7 @@ Deleted booklets stay in the **Trash** for 30 days, unless you turn that off in 
 
 ## Pages
 
-- **Paper:** blank, ruled or grid, in A4, A5, US Letter and US Legal, portrait or landscape. A new page has the same paper as the page before it.
+- **Paper:** blank, ruled or grid, in A4, A5, US Letter and US Legal, portrait or landscape. A new page has the same paper as the page before it, or the one you choose under **Cover page and layout**.
 - **Margins:** Cheat sheet, Narrow, Normal or Wide, for a booklet or a single page. Ink, pictures and moved content stay inside them. A stroke that crosses the margin is cut there.
 - **Zoom and pan:** pinch with two fingers. One finger moves the page unless finger drawing is on. The **Move** tool moves it with any pointer.
 - **Columns:** detected from your writing, or set in **Page layout…**.

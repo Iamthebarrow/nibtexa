@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -159,9 +160,9 @@ class DocumentLayoutTest {
         open(id)
         composeRule.onNodeWithContentDescription(string(R.string.more)).performClick()
         composeRule.onNodeWithText(string(R.string.cover_layout)).performClick()
-        composeRule.onNodeWithText(string(R.string.style_title_on_page)).performClick()
-        composeRule.onNodeWithText(string(R.string.style_numbered)).performClick()
-        composeRule.onNodeWithText(string(R.string.style_header)).performClick()
+        composeRule.onNodeWithText(string(R.string.style_title_on_page)).performScrollTo().performClick()
+        composeRule.onNodeWithText(string(R.string.style_numbered)).performScrollTo().performClick()
+        composeRule.onNodeWithText(string(R.string.style_header)).performScrollTo().performClick()
         shot("settings")
         composeRule.onNodeWithText(string(R.string.ok)).performClick()
         waitFor { state().documentStyle == style }

@@ -472,6 +472,25 @@ class NotebookStorageTest {
     }
 
     @Test
+    fun migratesVersionNineteenWithNewPagesLikeThePageBefore() {
+        migrations.createDatabase(dbName, 19).apply {
+            execSQL("INSERT INTO booklet (id, title, updatedAt, cover, createdAt, mathAlign, sheet, landscape, customWidth, customHeight, titleOnFirstPage, numberedSections, runningHeader, pageMargin) VALUES ('b-1', 'One', 5, 0, 0, 'CENTER', 'A4', 0, 0, 0, 0, 0, 0, 'WIDE')")
+            close()
+        }
+        migrations.runMigrationsAndValidate(dbName, 20, true, NotebookDatabase.MIGRATION_19_20).close()
+        val db = NotebookDatabase.open(context, dbName)
+        val repository = NotebookRepository(db.dao())
+        runBlocking {
+            val style = repository.loadBooklet("b-1")!!.info.style
+            assertEquals(null, style.paper)
+            assertEquals(io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin.WIDE, style.margin)
+            repository.setDocumentStyle("b-1", style.copy(paper = Paper.RULED))
+            assertEquals(Paper.RULED, repository.loadBooklet("b-1")!!.info.style.paper)
+        }
+        db.close()
+    }
+
+    @Test
     fun foldersKeepOrTrashTheirBookletsAsChosen() = runBlocking<Unit> {
         val db = NotebookDatabase.open(context, dbName)
         val repository = NotebookRepository(db.dao())

@@ -8,6 +8,7 @@ import io.github.iamthebarrow.nibtexa.core.model.notebook.SheetSize
 import io.github.iamthebarrow.nibtexa.core.model.serialization.BookletJson
 import io.github.iamthebarrow.nibtexa.core.model.notebook.DocumentStyle
 import io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin
+import io.github.iamthebarrow.nibtexa.core.model.notebook.Paper
 import io.github.iamthebarrow.nibtexa.core.model.serialization.ClipJson
 import io.github.iamthebarrow.nibtexa.core.model.serialization.InkFormatException
 import kotlinx.serialization.SerializationException
@@ -105,11 +106,11 @@ class CheckedBackup internal constructor(
  * keeps reading every earlier version. Version 2 (Phase 22): strokes may carry a pen kind.
  * Version 3 (Phase 25): regions may hold a graph. Version 4 (Phase 26): it may hold clipboard entries, as
  * `clipboard/<id>.json`, with the pictures they use. Version 5 (Phase 27): folders, listed in the manifest.
- * Version 8 (Phase 31): regions may hold a diagram.
+ * Version 8 (Phase 31): regions may hold a diagram. Version 9 (Phase 43): a booklet may say which paper new pages are on.
  */
 object Backup {
     const val FORMAT = "nibtexa-backup"
-    const val VERSION = 8
+    const val VERSION = 9
     const val MANIFEST = "manifest.json"
 
     /** A suggested file name: a `.zip` any file manager can open. */
@@ -199,6 +200,7 @@ object Backup {
                         put("numberedSections", d.style.numberedSections)
                         put("runningHeader", d.style.runningHeader)
                         put("margin", d.style.margin.name)
+                        d.style.paper?.let { put("newPagePaper", it.name) }
                     })
                 }
             })
@@ -353,6 +355,7 @@ object Backup {
                     item["numberedSections"]?.jsonPrimitive?.booleanOrNull ?: false,
                     item["runningHeader"]?.jsonPrimitive?.booleanOrNull ?: false,
                     PageMargin.entries.firstOrNull { it.name == item["margin"].asString() } ?: PageMargin.NORMAL,
+                    Paper.entries.firstOrNull { it.name == item["newPagePaper"].asString() },
                 ),
             ),
         )

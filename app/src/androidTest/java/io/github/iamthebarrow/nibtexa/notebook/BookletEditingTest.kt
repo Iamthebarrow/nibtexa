@@ -324,6 +324,43 @@ class BookletEditingTest {
         waitFor { state().page.region("r1")?.align == MathAlign.RIGHT }
     }
 
+    /** Phase 43: the booklet's paper for new pages, over the paper of the page before. */
+    @Test
+    fun theCoverDialogSetsThePaperOfNewPages() {
+        waitFor { state().loaded }
+        fun choose(paper: Int) {
+            composeRule.onNodeWithContentDescription(string(R.string.more)).performClick()
+            composeRule.onNodeWithText(string(R.string.cover_layout)).performClick()
+            composeRule.onNodeWithText(string(paper)).performScrollTo().performClick()
+            composeRule.onNodeWithText(string(R.string.ok)).performClick()
+            composeRule.waitForIdle()
+        }
+        fun add(count: Int) {
+            composeRule.runOnUiThread { viewModel().addPage() }
+            waitFor { state().pageCount == count && state().pageIndex == count - 1 }
+        }
+        choose(R.string.paper_ruled)
+        waitFor { state().documentStyle.paper == Paper.RULED }
+        assertEquals("pages already there stay as they are", Paper.BLANK, state().page.paper)
+        add(2)
+        assertEquals(Paper.RULED, state().page.paper)
+        // It holds whatever the page before is on.
+        composeRule.runOnUiThread { viewModel().setPaper(Paper.GRID) }
+        add(3)
+        assertEquals(Paper.RULED, state().page.paper)
+        val id = state().bookletId
+        waitFor { runBlocking { services.freshRepository().info(id) }?.style?.paper == Paper.RULED }
+        val copy = runBlocking { services.freshRepository().duplicateBooklet(id, "Copy")!! }
+        assertEquals("a copy keeps it", Paper.RULED, copy.info.style.paper)
+
+        choose(R.string.paper_as_before)
+        waitFor { state().documentStyle.paper == null }
+        composeRule.runOnUiThread { viewModel().setPaper(Paper.GRID) }
+        add(4)
+        assertEquals(Paper.GRID, state().page.paper)
+        waitFor { runBlocking { services.freshRepository().info(id) }?.style?.paper == null }
+    }
+
     @Test
     fun theCoverDialogSetsTheBookletsAuthorAndEquationAlignment() {
         waitFor { state().loaded }

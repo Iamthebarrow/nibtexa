@@ -142,7 +142,7 @@ class BackupTest {
     /** Phase 30: columns are in the booklet's document, and the document settings in its details. */
     @Test
     fun columnsAndTheDocumentSettingsComeBack() {
-        val style = DocumentStyle(titleOnFirstPage = true, numberedSections = true, runningHeader = true, margin = io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin.CHEAT_SHEET)
+        val style = DocumentStyle(titleOnFirstPage = true, numberedSections = true, runningHeader = true, margin = io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin.CHEAT_SHEET, paper = io.github.iamthebarrow.nibtexa.core.model.notebook.Paper.GRID)
         val original = booklet().let { b -> b.copy(pages = b.pages.map { it.copy(columns = ColumnMode.TWO, margin = io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin.WIDE) }) }
         val file = folder.newFile()
         file.outputStream().use { out -> Backup.write(out, listOf(BackupBooklet(original, details.copy(style = style)))) { store[it]?.inputStream() } }
@@ -159,6 +159,15 @@ class BackupTest {
             put("manifest.json", text.toByteArray())
         }
         assertEquals(DocumentStyle(), Backup.check(old).booklets.single().details.style)
+    }
+
+    /** Phase 43. */
+    @Test
+    fun aBackupFromBeforeThePaperOfNewPagesHasNone() {
+        val old = altered { put("manifest.json", getValue("manifest.json").toString(Charsets.UTF_8).replace("\"version\": ${Backup.VERSION}", "\"version\": 8").toByteArray()) }
+        val checked = Backup.check(old).booklets.single()
+        assertEquals(null, checked.details.style.paper)
+        assertEquals(booklet(), checked.booklet)
     }
 
     @Test

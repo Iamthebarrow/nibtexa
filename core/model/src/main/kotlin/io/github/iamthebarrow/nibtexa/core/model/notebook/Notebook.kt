@@ -405,13 +405,15 @@ data class BookletInfo(
  *   table of contents;
  * - [numberedSections]: headings numbered 1, 1.1, 1.1.1;
  * - [runningHeader]: the booklet's title and the current section at the top of each page;
- * - [margin]: the page margin, on the page and in the exports.
+ * - [margin]: the page margin, on the page and in the exports;
+ * - [paper]: what new pages are on (Phase 43); null for the same paper as the page before.
  */
 data class DocumentStyle(
     val titleOnFirstPage: Boolean = false,
     val numberedSections: Boolean = false,
     val runningHeader: Boolean = false,
     val margin: PageMargin = PageMargin.NORMAL,
+    val paper: Paper? = null,
 )
 
 /** A booklet: a titled, ordered set of pages. */

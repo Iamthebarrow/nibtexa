@@ -120,6 +120,8 @@
     <string name="paper_blank">Blank</string>
     <string name="paper_ruled">Ruled</string>
     <string name="paper_grid">Grid</string>
+    <string name="paper_new_pages">Paper for new pages</string>
+    <string name="paper_as_before">As the page before</string>
     <string name="reading_mode">Reading</string>
     <string name="add_page">Add page</string>
     <string name="page_position">Page %1$d of %2$d</string>
