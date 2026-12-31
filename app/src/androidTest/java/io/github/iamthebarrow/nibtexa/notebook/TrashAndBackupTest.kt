@@ -118,6 +118,34 @@ class TrashAndBackupTest {
     }
 
     @Test
+    fun aBackupSkipsAndNamesABookletItCannotRead() {
+        waitFor { state().libraryLoaded }
+        val good = richBooklet("Signals")
+        val bad = runBlocking { services.freshRepository().createBooklet("Broken") }
+        services.database.openHelper.writableDatabase.execSQL(
+            "INSERT INTO stroke (pageId, id, tool, pen, startTimeMillis, points, kind) VALUES ('${bad.pages.single().id}', 1, 'STYLUS', 'MATH', 0, 'not ink', 'GEL')",
+        )
+        val file = backupTo("partial.zip")
+        val saved = composeRule.activity.resources.getQuantityString(R.plurals.backup_done, 1, 1)
+        assertEquals(string(R.string.backup_left_out, saved, "\u201cBroken\u201d"), state().message)
+        screenshot("backup-left-out.png")
+
+        // What was saved restores as any backup does.
+        val before = stored(good)
+        runBlocking { services.freshRepository().deleteBooklet(good) }
+        prepare(file)
+        assertEquals(listOf("Signals"), state().restorePrompt!!.titles)
+        composeRule.runOnUiThread { viewModel().confirmRestore(replace = false) }
+        waitFor { !state().exporting }
+        assertEquals(content(before), content(stored(good)))
+
+        // With nothing readable to save, it says so.
+        composeRule.runOnUiThread { viewModel().exportBackup(Uri.fromFile(File(cache, "none.zip")), setOf(bad.id)) }
+        waitFor { !state().exporting }
+        assertEquals(string(R.string.backup_none_readable), state().message)
+    }
+
+    @Test
     fun theTrashScreenRestoresAndDeletesForGood() {
         waitFor { state().libraryLoaded }
         val keep = runBlocking { services.freshRepository().createBooklet("Comes back").id }
@@ -198,7 +226,8 @@ class TrashAndBackupTest {
         composeRule.runOnUiThread { viewModel().moveToTrash(id) }
         waitFor { state().trash.size == 1 }
         menu()
-        composeRule.onNodeWithText(string(R.string.trash_with_count, 1)).performClick()
+        // The name and how many are in it are one item.
+        composeRule.onNode(androidx.compose.ui.test.hasText(string(R.string.trash)) and androidx.compose.ui.test.hasText("1")).performClick()
         waitFor { state().screen == Screen.TRASH }
         Thread.sleep(400)
         screenshot("trash-one.png")

@@ -147,6 +147,12 @@ enum class Screen { LIBRARY, BOOKLET, TRASH }
 /** A checked backup waiting for the user to restore it (Phase 21): the titles in it, and how many are already here. */
 data class RestorePrompt(val titles: List<String>, val existing: Int)
 
+/** A booklet held in the library (Phase 40): [slide] is the page showing, and [index] the one wanted, which may still be loading. */
+data class BookletPeek(val booklet: BookletSummary, val hit: SearchHit? = null, val pageIds: List<String> = emptyList(), val index: Int = 0, val slide: PeekSlide? = null)
+
+/** Page number [index] of a booklet being previewed. Without a [page], it is [held] (Phase 38) or can't be read. */
+data class PeekSlide(val index: Int, val pageId: String, val page: Page?, val held: Boolean)
+
 /** The app crashed last time (Phase 38), while opening a page of [bookletTitle], or with null while showing the library. */
 data class CrashNotice(val bookletId: String?, val pageId: String?, val pageNumber: Int, val bookletTitle: String?)
 
@@ -163,6 +169,10 @@ data class NotebookUiState(
     val folders: List<FolderSummary> = emptyList(),
     /** The folder being looked at in the library; null at the top level. */
     val openFolder: String? = null,
+    /** The library is a folder tree rather than cards (Phase 39). [openFolder] is then null, and [openBranches] are the folders unfolded in it. */
+    val libraryTree: Boolean = false,
+    val openBranches: Set<String> = emptySet(),
+    val peek: BookletPeek? = null,
     /** Booklets in the Trash (Phase 21), most recently deleted first. */
     val trash: List<BookletSummary> = emptyList(),
     /** The Trash empties itself after 30 days. */
@@ -345,6 +355,8 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             penDock = PenDock.entries.firstOrNull { it.name == prefs.getString(KEY_PEN_DOCK, null) } ?: PenDock.TOP_CENTER,
             appAuthor = (application as NibTeXaApplication).authorName,
             trashAutoEmpty = prefs.getBoolean(KEY_TRASH_AUTO_EMPTY, true),
+            libraryTree = prefs.getBoolean(KEY_LIBRARY_TREE, false),
+            openBranches = prefs.getStringSet(KEY_OPEN_BRANCHES, null).orEmpty().toSet(),
             snapShapes = prefs.getBoolean(KEY_SNAP_SHAPES, true),
             penButtons = PenButtons(
                 PenButtonAction.named(prefs.getString(KEY_PEN_BUTTON_MAIN, null), PenButtonAction.ERASER),
@@ -1728,11 +1740,82 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val found = withContext(Dispatchers.IO) { services.repository.search(query) }
+        // Results are cards, with pictures of pages that the tree doesn't draw.
+        _state.value.let { if (it.libraryTree && it.searchResults == null && it.thumbnails.isNotEmpty()) guarded(CrashGuard.Opening(null, null)) }
         _state.update { s ->
             if (s.searchQuery != query) s else s.copy(
                 searchResults = found.map { it.first },
                 searchSnippets = found.mapNotNull { (b, snippet) -> snippet?.let { b.id to it } }.toMap(),
             )
+        }
+    }
+
+    // ---- Preview in the library (Phase 40) ---------------------------------------------------
+
+    private var peeking: Job? = null
+
+    /** The page after the one showing, loaded ahead. */
+    private var nextSlide: Pair<String, Page?>? = null
+
+    /** Previews [booklet], from its first page, or from the one that matched a search. */
+    fun peek(booklet: BookletSummary, hit: SearchHit? = null) {
+        peeking?.cancel()
+        nextSlide = null
+        _state.update { it.copy(peek = BookletPeek(booklet, hit)) }
+        peeking = viewModelScope.launch {
+            val ids = try {
+                // The open booklet may have pages not on disk yet.
+                if (booklet.id == this@NotebookViewModel.booklet?.id) pageIds.toList() else withContext(Dispatchers.IO) { services.repository.pageIds(booklet.id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "A booklet can't be previewed", e)
+                emptyList()
+            }
+            if (ids.isEmpty()) return@launch
+            _state.update { it.copy(peek = it.peek?.copy(pageIds = ids)) }
+            slideTo(ids.indexOf(hit?.pageId).coerceAtLeast(0))
+        }
+    }
+
+    /** Turns the preview [by] pages, round to the other end. */
+    fun turnPeek(by: Int) {
+        val peek = _state.value.peek ?: return
+        if (peek.pageIds.size < 2) return
+        peeking?.cancel()
+        peeking = viewModelScope.launch { slideTo((peek.index + by).mod(peek.pageIds.size)) }
+    }
+
+    fun dismissPeek() {
+        peeking?.cancel()
+        nextSlide = null
+        _state.update { it.copy(peek = null) }
+        settled()
+    }
+
+    private suspend fun slideTo(index: Int) {
+        val peek = _state.value.peek ?: return
+        val id = peek.pageIds[index]
+        _state.update { it.copy(peek = it.peek?.copy(index = index)) }
+        val page = nextSlide?.takeIf { it.first == id }?.second ?: pageToShow(peek.booklet.id, id)
+        // Each page is drawn for the first time here, so each has its own crash note (Phase 38).
+        if (page == null) settled() else guarded(CrashGuard.Opening(peek.booklet.id, id, index + 1))
+        _state.update { it.copy(peek = it.peek?.copy(slide = PeekSlide(index, id, page, held = id in guard.held))) }
+        val next = peek.pageIds[(index + 1).mod(peek.pageIds.size)]
+        nextSlide = if (next == id) null else next to pageToShow(peek.booklet.id, next)
+    }
+
+    /** A page to preview; null if it is held or can't be read. */
+    private suspend fun pageToShow(bookletId: String, pageId: String): Page? {
+        if (pageId in guard.held) return null
+        if (bookletId == booklet?.id) editors[pageId]?.let { return it.page }
+        return try {
+            withContext(Dispatchers.IO) { services.repository.pageToShow(bookletId, pageId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "A page can't be previewed", e)
+            null
         }
     }
 
@@ -1851,6 +1934,24 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
     fun openFolder(id: String?) = _state.update { it.copy(openFolder = id) }
 
+    /** Shows the library as a folder tree or as cards (Phase 39), remembered across restarts. The folder being looked at is unfolded in the tree. */
+    fun setLibraryTree(tree: Boolean) {
+        val s = _state.value
+        if (s.libraryTree == tree) return
+        prefs.edit().putBoolean(KEY_LIBRARY_TREE, tree).apply()
+        if (!tree && s.thumbnails.isNotEmpty()) guarded(CrashGuard.Opening(null, null))
+        s.openFolder?.let { setBranchOpen(it, true) }
+        _state.update { it.copy(libraryTree = tree, openFolder = null) }
+    }
+
+    /** Unfolds or folds a folder in the tree, remembered across restarts. */
+    fun setBranchOpen(id: String, open: Boolean) {
+        val s = _state.value
+        val branches = (if (open) s.openBranches + id else s.openBranches - id).filterTo(HashSet()) { b -> s.folders.any { it.id == b } }
+        prefs.edit().putStringSet(KEY_OPEN_BRANCHES, branches).apply()
+        _state.update { it.copy(openBranches = branches) }
+    }
+
     /** Makes a folder, and puts [bookletId] in it if given. */
     fun createFolder(name: String, cover: Int, bookletId: String? = null) {
         val clean = folderName(name) ?: return
@@ -1946,7 +2047,8 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     fun exportBackup(target: Uri, ids: Set<String>? = null) = runExport {
         _state.first { it.savedVersion >= it.version }
         withContext(Dispatchers.IO) {
-            val booklets = services.repository.backupBooklets(ids)
+            val (booklets, unreadable) = services.repository.backupBooklets(ids)
+            if (booklets.isEmpty() && unreadable.isNotEmpty()) return@withContext text(R.string.backup_none_readable)
             val folders = services.repository.backupFolders(booklets, all = ids == null)
             // The clipboard goes with the whole library, not with chosen booklets (Phase 26).
             val clips = if (ids == null) { clipWritten(); services.repository.backupClips() } else emptyList()
@@ -1954,8 +2056,15 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             write(target) { out -> missing = Backup.write(out, booklets, clips, folders) { name -> pictures.file(name)?.inputStream() } }
             prefs.edit().putLong(KEY_LAST_BACKUP, System.currentTimeMillis()).apply()
             val done = getApplication<Application>().resources.getQuantityString(R.plurals.backup_done, booklets.size, booklets.size)
-            if (missing.isEmpty()) done else text(R.string.backup_missing_pictures, done, missing.size)
+            val saved = if (missing.isEmpty()) done else text(R.string.backup_missing_pictures, done, missing.size)
+            if (unreadable.isEmpty()) saved else text(R.string.backup_left_out, saved, titles(unreadable))
         }
+    }
+
+    /** [names] in quotes, for a message: the first few, and how many more. */
+    private fun titles(names: List<String>): String {
+        val shown = names.take(MAX_NAMED).joinToString { "\u201c$it\u201d" }
+        return if (names.size <= MAX_NAMED) shown else text(R.string.titles_and_more, shown, names.size - MAX_NAMED)
     }
 
     /** Waits until every clipboard change so far is on disk. */
@@ -2057,7 +2166,9 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         // The open booklet's first page may have edits not on disk yet.
         val open = booklet?.id?.let { id -> pageIds.firstOrNull()?.takeIf { it !in guard.held && !guard.plainCovers }?.let(editors::get)?.page?.let { id to it } }
         // The first pages are drawn small, so one that can't be must not lock the library (Phase 38).
-        if (_state.value.screen == Screen.LIBRARY && (thumbnails.isNotEmpty() || open != null)) guarded(CrashGuard.Opening(null, null))
+        // The tree doesn't draw them (Phase 39).
+        val cards = _state.value.let { it.screen == Screen.LIBRARY && (!it.libraryTree || it.searchResults != null) }
+        if (cards && (thumbnails.isNotEmpty() || open != null)) guarded(CrashGuard.Opening(null, null))
         _state.update { it.copy(library = library, trash = trash, folders = folders, openFolder = it.openFolder?.takeIf { id -> folders.any { f -> f.id == id } }, thumbnails = thumbnails + listOfNotNull(open), libraryLoaded = true) }
         _state.value.searchQuery.takeIf { it.isNotBlank() }?.let { runSearch(it) }
     }
@@ -2489,16 +2600,24 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         if (!AutoBackups.isDue(now, prefs.getLong(KEY_LAST_AUTO_BACKUP, 0L))) return
         val app = getApplication<Application>()
         try {
-            val booklets = services.repository.backupBooklets(null)
-            if (booklets.isEmpty()) return
+            val (booklets, unreadable) = services.repository.backupBooklets(null)
+            if (booklets.isEmpty()) {
+                if (unreadable.isNotEmpty()) _state.update { it.copy(message = text(R.string.backup_none_readable)) }
+                return
+            }
             val folders = services.repository.backupFolders(booklets, all = true)
             clipWritten()
             val clips = services.repository.backupClips()
-            AutoBackups.run(TreeBackupFolder(app.contentResolver, folder), java.time.LocalDate.now()) { out ->
+            AutoBackups.run(TreeBackupFolder(app.contentResolver, folder), java.time.LocalDate.now(), complete = unreadable.isEmpty()) { out ->
                 Backup.write(out, booklets, clips, folders) { name -> pictures.file(name)?.inputStream() }
             }
             prefs.edit().putLong(KEY_LAST_AUTO_BACKUP, now).apply()
-            _state.update { it.copy(lastAutoBackup = now, message = if (saySo) text(R.string.auto_backup_done) else it.message) }
+            val message = when {
+                unreadable.isNotEmpty() -> text(R.string.auto_backup_left_out, titles(unreadable))
+                saySo -> text(R.string.auto_backup_done)
+                else -> null
+            }
+            _state.update { it.copy(lastAutoBackup = now, message = message ?: it.message) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2587,6 +2706,8 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         private const val KEY_DIAGRAM_WORDS = "diagram_words"
         private const val FULL_MODEL_BYTES = 500L * 1024 * 1024
         private const val LOAD_FULL_MODEL_MEMORY = 6L * 1024 * 1024 * 1024 - 256L * 1024 * 1024
+        /** How many booklets a message names before it only counts them. */
+        private const val MAX_NAMED = 3
         private const val KEY_BACKUP_FOLDER = "auto_backup_folder"
         private const val KEY_LAST_AUTO_BACKUP = "last_auto_backup"
         private const val KEY_LAST_BACKUP = "last_backup"
@@ -2600,6 +2721,8 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
         /** A stroke this near a diagram, in page units (about an inch), is part of it. */
         private const val DIAGRAM_JOIN = 150f
+        private const val KEY_LIBRARY_TREE = "library_tree"
+        private const val KEY_OPEN_BRANCHES = "library_open_branches"
         private const val KEY_TRASH_AUTO_EMPTY = "trash_auto_empty"
         private const val KEY_SYSTEM_CLIPBOARD = "system_clipboard"
 

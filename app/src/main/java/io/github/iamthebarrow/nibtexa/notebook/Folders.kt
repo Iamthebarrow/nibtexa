@@ -2,6 +2,7 @@ package io.github.iamthebarrow.nibtexa.notebook
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,8 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,8 +41,13 @@ import io.github.iamthebarrow.nibtexa.R
 import io.github.iamthebarrow.nibtexa.core.export.Backup
 import io.github.iamthebarrow.nibtexa.storage.FolderSummary
 import io.github.iamthebarrow.nibtexa.storage.NotebookDatabase
+import io.github.iamthebarrow.nibtexa.ui.theme.IconTile
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
 import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenu
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenuDivider
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenuItem
+import io.github.iamthebarrow.nibtexa.ui.theme.NibRow
 
 /** A folder in the library (Phase 27), the size of a booklet's card. Tap to open; long-press to change or delete it. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -51,8 +55,6 @@ import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
 fun FolderCard(folder: FolderSummary, viewModel: NotebookViewModel, modifier: Modifier = Modifier) {
     val p = Nib.palette
     var menu by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
     val count = pluralStringResource(R.plurals.booklet_count, folder.bookletCount, folder.bookletCount)
     val description = stringResource(R.string.folder_card, folder.name, count)
     Box(modifier) {
@@ -72,10 +74,20 @@ fun FolderCard(folder: FolderSummary, viewModel: NotebookViewModel, modifier: Mo
                 Text(count, style = MaterialTheme.typography.bodySmall, color = p.muted)
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.folder_edit)) }, onClick = { menu = false; editing = true })
-            DropdownMenuItem(text = { Text(stringResource(R.string.folder_delete), color = p.error) }, onClick = { menu = false; deleting = true })
-        }
+        FolderMenu(folder, viewModel, menu) { menu = false }
+    }
+}
+
+/** A folder's long-press menu, and the dialogs it opens: for its card and its row in the tree. */
+@Composable
+fun FolderMenu(folder: FolderSummary, viewModel: NotebookViewModel, expanded: Boolean, onDismiss: () -> Unit) {
+    val p = Nib.palette
+    var editing by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    NibMenu(expanded, onDismiss) {
+        NibMenuItem(stringResource(R.string.folder_edit), NibIcons.Edit, onClick = { onDismiss(); editing = true })
+        NibMenuDivider()
+        NibMenuItem(stringResource(R.string.folder_delete), NibIcons.Delete, onClick = { onDismiss(); deleting = true }, danger = true)
     }
     if (editing) {
         FolderDialog(
@@ -162,17 +174,25 @@ fun MoveToFolderDialog(state: NotebookUiState, bookletId: String, viewModel: Not
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()).testTag(FOLDER_MOVE_TAG)) {
                 val choose = { id: String? -> onDismiss(); viewModel.moveToFolder(bookletId, id) }
-                TextButton(onClick = { choose(null) }, enabled = current != null) { Text(stringResource(R.string.folder_top_level)) }
+                PlaceRow(stringResource(R.string.folder_top_level), here = current == null, tile = { IconTile(NibIcons.Cards) }) { choose(null) }
                 state.folders.forEach { folder ->
-                    TextButton(onClick = { choose(folder.id) }, enabled = current != folder.id) {
-                        Icon(NibIcons.Folder, contentDescription = null, tint = p.cover(folder.cover), modifier = Modifier.padding(end = 8.dp).size(20.dp))
-                        Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    PlaceRow(folder.name, here = current == folder.id, tile = { IconTile(NibIcons.Folder, tint = p.ink, background = p.cover(folder.cover)) }) { choose(folder.id) }
                 }
-                TextButton(onClick = { creating = true }) { Text(stringResource(R.string.folder_new)) }
+                PlaceRow(stringResource(R.string.folder_new), here = false, tile = { IconTile(NibIcons.FolderNew) }) { creating = true }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Somewhere a booklet can go; where it is now is ticked, and can't be chosen. */
+@Composable
+private fun PlaceRow(name: String, here: Boolean, tile: @Composable () -> Unit, onClick: () -> Unit) {
+    NibRow(
+        name,
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !here, onClick = onClick),
+        tile = tile,
+        trailing = if (here) { { Icon(NibIcons.Check, contentDescription = null, tint = Nib.palette.primary) } } else null,
     )
 }
 

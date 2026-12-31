@@ -34,6 +34,7 @@ import io.github.iamthebarrow.nibtexa.core.model.serialization.DiagramJson
 import io.github.iamthebarrow.nibtexa.core.model.serialization.GraphJson
 import io.github.iamthebarrow.nibtexa.core.model.serialization.InkFormatException
 import io.github.iamthebarrow.nibtexa.core.model.serialization.InkJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +47,9 @@ import java.time.ZoneId
 import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+
+/** The booklets for a backup, and the titles of those that can't be read. */
+data class LibraryCopy(val booklets: List<BackupBooklet>, val unreadable: List<String>)
 
 /**
  * Loads and saves the library: booklets, their pages, strokes and regions.
@@ -166,12 +170,24 @@ class NotebookRepository(
 
     // ---- Backup and restore (Phase 21) -----------------------------------------------------------
 
-    /** Library booklets as a backup holds them: all of them, or those in [ids]. The Trash is left out. */
-    suspend fun backupBooklets(ids: Set<String>? = null): List<BackupBooklet> = mutex.withLock {
-        dao.booklets().filter { ids == null || it.id in ids }.mapNotNull { summary ->
-            val entity = dao.booklet(summary.id) ?: return@mapNotNull null
-            BackupBooklet(load(entity), detailsOf(entity))
+    /**
+     * Library booklets as a backup holds them: all of them, or those in [ids]. The Trash is left out. One that can't be read is
+     * named in [LibraryCopy.unreadable] and doesn't stop the others.
+     */
+    suspend fun backupBooklets(ids: Set<String>? = null): LibraryCopy = mutex.withLock {
+        val unreadable = mutableListOf<String>()
+        val booklets = dao.booklets().filter { ids == null || it.id in ids }.mapNotNull { summary ->
+            try {
+                dao.booklet(summary.id)?.let { BackupBooklet(load(it), detailsOf(it)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Booklet ${summary.id} can't be read, so a backup leaves it out", e)
+                unreadable += summary.title
+                null
+            }
         }
+        LibraryCopy(booklets, unreadable)
     }
 
     /** The ids of [booklets] already on this device, in the library or the Trash. */
@@ -265,8 +281,16 @@ class NotebookRepository(
     }
 
     /** The booklet's first page, for its library thumbnail. */
-    suspend fun firstPage(bookletId: String): Page? = mutex.withLock {
-        val page = dao.pages(bookletId).firstOrNull() ?: return@withLock null
+    suspend fun firstPage(bookletId: String): Page? = mutex.withLock { dao.pages(bookletId).firstOrNull()?.let { picture(it) } }
+
+    /** The ids of the booklet's pages, in order. */
+    suspend fun pageIds(bookletId: String): List<String> = mutex.withLock { dao.pages(bookletId).map { it.id } }
+
+    /** One page, for the library's preview (Phase 40). */
+    suspend fun pageToShow(bookletId: String, pageId: String): Page? = mutex.withLock { dao.pages(bookletId).firstOrNull { it.id == pageId }?.let { picture(it) } }
+
+    /** What a picture of [page] needs. */
+    private suspend fun picture(page: PageEntity): Page =
         Page(
             id = page.id,
             ink = InkDocument(dao.strokes(page.id).map { it.toStroke() }, page.nextStrokeId),
@@ -275,7 +299,6 @@ class NotebookRepository(
             paper = Paper.entries.firstOrNull { it.name == page.paper } ?: Paper.BLANK,
             background = page.background,
         )
-    }
 
     /** Every picture file a booklet (Phase 20) or a clipboard entry (Phase 26) uses. */
     suspend fun usedPictures(): Set<String> = mutex.withLock {

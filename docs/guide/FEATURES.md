@@ -6,7 +6,11 @@ How NibTeXa works, and what it doesn't do yet.
 
 The app opens on your booklets, newest first, each with a picture of its first page. You can create, rename, duplicate and delete them, sort them into one level of folders, and search everything that has been recognized.
 
-Deleted booklets stay in the **Trash** for 30 days, unless you turn that off in Settings.
+The two buttons beside **Your booklets** switch between those cards and a folder tree, which lists everything by name. Tap a folder in the tree to open or close it. Press and hold a folder to change or delete it, as on the cards. The app remembers the view and which folders are open. Search results are always cards.
+
+Press and hold a booklet, in either view or in search results, to see its pages enlarged. They turn by themselves, round and round; swipe to turn them yourself, which stops that. Tap a page to open the booklet there. The options, such as **Rename booklet…** and **Export…**, are beside the page, or below it when the screen is upright. If animations are turned off in Android's settings, pages turn only when you swipe or press play.
+
+Deleted booklets stay in the **Trash** for 30 days, unless you turn that off in the Trash.
 
 ## Pages
 
@@ -91,8 +95,8 @@ LaTeX exports with a graph need `pgfplots`, which full TeX distributions and Ove
 ## Keeping notes safe
 
 - Everything saves automatically and reopens as you left it.
-- **Automatic backups** go to a folder you choose, at most one a day when the app opens, keeping the newest 3. A tablet where the app isn't opened makes none.
-- **Back up** and **Restore from backup** are in the library's menu. A backup holds booklets, ink, results and pictures, and isn't encrypted.
+- **Automatic backups** go to a folder you choose, at most one a day when the app opens, keeping the newest 3. One that had to leave a booklet out has `-partial` in its name, and the newest 3 complete ones are kept as well. A tablet where the app isn't opened makes none.
+- **Back up** and **Restore from backup** are in the library's menu. A backup holds booklets, ink, results and pictures, and isn't encrypted. A booklet that can't be read is left out, and the app names it.
 - If the notes database is damaged, a copy is kept, and the app says so.
 - If the app crashes while opening a page, it says so at the next start, and doesn't draw that page until you choose **Open the page**. The rest of the booklet works as usual. You can back up first, or move the page to a new booklet. If the library itself was opening, booklets are shown without pictures of their pages until you choose **Show pictures**.
 - Uninstalling the app deletes everything in it, so back up first.
@@ -109,4 +113,4 @@ GitHub is the only host tested so far.
 - Tablets without Google Play services may not run text recognition.
 - Only English handwriting is set up.
 - A page that crashes the app later than its first few seconds on screen, or from the page overview, isn't held back.
-- A booklet with something in it that can't be read doesn't open at all, and stops a whole-library backup. The app says so, and a backup of chosen booklets can leave it out.
+- A booklet with something in it that can't be read doesn't open at all, and backups leave it out. The app says so.

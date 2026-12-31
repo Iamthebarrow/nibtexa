@@ -141,7 +141,7 @@
         <item quantity="other">Confirmed %1$d results.</item>
     </plurals>
     <string name="handwriting_download">Download handwriting language…</string>
-    <string name="handwriting_downloaded">Handwriting language: English (on this device)</string>
+    <string name="handwriting_downloaded">English, on this device</string>
     <string name="handwriting_downloading">Downloading the English handwriting language (about %1$d MB)…</string>
     <string name="handwriting_ready">Handwriting language downloaded. Text recognition now works offline.</string>
     <string name="handwriting_failed">Could not download the handwriting language: %1$s</string>
@@ -365,12 +365,12 @@
     <string name="export_as">Export as</string>
     <string name="export_more">Export…</string>
     <string name="format_pdf">PDF</string>
-    <string name="format_pdf_description">A document to read or print, typeset on the tablet.</string>
+    <string name="format_pdf_description">To read or print</string>
     <string name="format_latex_zip">LaTeX project (.zip)</string>
-    <string name="format_latex_zip_export">main.tex with a file per page and the figures, to compile with LaTeX.</string>
-    <string name="format_latex_zip_import">A project as NibTeXa exports it, or any .zip with a main .tex file.</string>
+    <string name="format_latex_zip_export">To compile, with its figures</string>
+    <string name="format_latex_zip_import">Any .zip with a main .tex file</string>
     <string name="format_tex">LaTeX file (.tex)</string>
-    <string name="format_tex_import">One .tex file. Its text, headings, lists and maths become typed regions.</string>
+    <string name="format_tex_import">Text, headings, lists and maths</string>
     <string name="importing">Importing…</string>
     <string name="import_failed">Could not import: %1$s</string>
     <string name="import_done_title">Imported</string>
@@ -383,14 +383,14 @@
 
     <!-- Phase 20: Markdown, PDF pages to write on, pictures -->
     <string name="format_markdown_zip">Markdown (.zip)</string>
-    <string name="format_markdown_zip_export">main.md with its pictures and figures in images/. Underline, colours and sizes are left out.</string>
-    <string name="format_markdown_zip_import">A .zip with a main .md file (main.md or README.md) and its pictures.</string>
+    <string name="format_markdown_zip_export">With its pictures. Leaves out underline, colours and sizes</string>
+    <string name="format_markdown_zip_import">With main.md or README.md, and its pictures</string>
     <string name="format_markdown">Markdown file (.md)</string>
-    <string name="format_markdown_import">One .md file. Pictures on the web are not downloaded; their addresses are kept.</string>
+    <string name="format_markdown_import">Pictures on the web are not downloaded</string>
     <string name="format_annotated_pdf">Annotated PDF</string>
-    <string name="format_annotated_pdf_description">The pages as they look: your ink over the paper or the imported PDF.</string>
+    <string name="format_annotated_pdf_description">Your ink on the pages, as they look</string>
     <string name="format_pdf_pages">PDF to write on</string>
-    <string name="format_pdf_pages_import">Each page of the PDF becomes a page to write on, at the PDF\'s size.</string>
+    <string name="format_pdf_pages_import">Each page becomes a page of the booklet</string>
     <plurals name="export_markdown_done">
         <item quantity="one">Markdown saved (%1$d file).</item>
         <item quantity="other">Markdown saved (%1$d files).</item>
@@ -443,7 +443,6 @@
 
     <!-- Phase 21: Trash, backup and restore -->
     <string name="trash">Trash</string>
-    <string name="trash_with_count">Trash (%1$d)</string>
     <string name="moved_to_trash">Moved to the Trash.</string>
     <string name="trash_empty_state">The Trash is empty.</string>
     <string name="trash_restore">Restore</string>
@@ -464,7 +463,7 @@
     <string name="backup_menu">Back up…</string>
     <string name="restore_menu">Restore from backup…</string>
     <string name="backup_title">Back up</string>
-    <string name="backup_text">Saves your booklets, ink, results and pictures to one file you can keep anywhere. The file is not encrypted, so keep it somewhere you trust. The Trash is left out.</string>
+    <string name="backup_text">One file with your booklets, ink, results and pictures. It isn’t encrypted, so keep it somewhere you trust. The Trash is left out.</string>
     <string name="backup_whole_library">Whole library</string>
     <string name="backup_chosen">Chosen booklets</string>
     <string name="backup_save">Save…</string>
@@ -473,6 +472,9 @@
         <item quantity="other">Backup saved (%1$d booklets).</item>
     </plurals>
     <string name="backup_missing_pictures">%1$s %2$d picture(s) could not be found and were left out.</string>
+    <string name="backup_left_out">%1$s Left out, as something in it can’t be read: %2$s.</string>
+    <string name="backup_none_readable">Nothing was backed up, as no booklet in it could be read. Your notes were not changed.</string>
+    <string name="titles_and_more">%1$s and %2$d more</string>
     <string name="backup_checking">Checking the backup…</string>
     <string name="backup_not_a_backup">This isn’t a NibTeXa backup. Nothing was changed.</string>
     <string name="backup_too_new">This backup was made by a newer version of NibTeXa. Update the app to restore it. Nothing was changed.</string>
@@ -508,19 +510,20 @@
     <string name="model_download_mobile">This is about 1.25 GB, and you’re on a metered connection. Download anyway?</string>
     <string name="model_download_running">Downloading math recognition… %1$d%%</string>
     <string name="model_download_stop">Tap to stop. It goes on where it stopped.</string>
-    <string name="model_download_installed">Math recognition is on this tablet</string>
+    <string name="model_download_installed">On this device, and works offline</string>
     <string name="model_download_done">Math recognition is ready. The next conversion uses it.</string>
     <string name="model_download_stopped">Download stopped. Download again to go on from there.</string>
     <string name="model_download_no_room">There isn’t enough room for math recognition: it needs %1$d MB free.</string>
     <string name="model_download_damaged">A downloaded file was damaged, and was removed. Please download again.</string>
     <string name="model_download_failed">The download didn’t finish. Check your connection, then download again to go on from there.</string>
     <string name="auto_backup_on">Back up automatically…</string>
-    <string name="auto_backup_about">Pick a folder. Your notes are only on this tablet otherwise.</string>
+    <string name="auto_backup_about">Your notes are only on this tablet otherwise</string>
     <string name="auto_backup_off">Turn off automatic backups</string>
     <string name="auto_backup_last">Last backup: %1$s</string>
     <string name="auto_backup_pending">No backup yet</string>
     <string name="auto_backup_done">Automatic backups are on. The first one is done.</string>
     <string name="auto_backup_failed">An automatic backup failed. Your notes are fine; check the folder in Settings.</string>
+    <string name="auto_backup_left_out">The automatic backup left out a booklet it can’t read: %1$s. Older complete backups are kept.</string>
     <string name="backup_reminder">Your notes are only on this tablet. Turn on automatic backups in Settings to keep them safe.</string>
     <string name="notes_damaged">Your notes file was damaged, so the app started a new one. A copy is kept. Restore your latest backup from the menu.</string>
     <string name="storage_low">This tablet is nearly full. Free some space so that your notes can keep saving.</string>
@@ -628,6 +631,21 @@
     <string name="folder_back">Back to the library</string>
     <string name="folder_empty">No booklets here yet. New booklets you make here go in this folder.</string>
     <string name="folder_in">In %1$s</string>
+    <string name="preview_hold">Preview and options</string>
+    <string name="preview_open">Open</string>
+    <string name="preview_page">Page %1$d of %2$d, opens the booklet here</string>
+    <string name="preview_next">Next page</string>
+    <string name="preview_previous">Previous page</string>
+    <string name="preview_play">Play the slide show</string>
+    <string name="preview_pause">Pause the slide show</string>
+    <string name="preview_held">This page isn’t shown, as the app crashed while opening it. Open the booklet to choose what to do.</string>
+    <string name="preview_unreadable">This page can’t be read.</string>
+    <string name="library_order_name">by name</string>
+    <string name="view_cards">Show as cards</string>
+    <string name="view_tree">Show as a folder tree</string>
+    <string name="tree_folder_open">Open</string>
+    <string name="tree_folder_closed">Closed</string>
+    <string name="tree_folder_empty">Nothing in this folder</string>
     <string name="folder_card">Folder %1$s, %2$s</string>
     <string name="sync_use_folders">Put new booklets under their library folder in the repository. Ones already synced stay where they are.</string>
 
@@ -637,6 +655,15 @@
     <string name="clipboard_empty">Nothing copied yet. Select something with the lasso and choose Copy.</string>
     <string name="clipboard_hint">Tap an entry to paste it on this page. Equations paste typed. With Select, tap an empty part of the page to paste there.</string>
     <string name="settings">Settings</string>
+    <string name="settings_you">You</string>
+    <string name="settings_writing">Writing</string>
+    <string name="settings_pen">Pen</string>
+    <string name="settings_recognition">Recognition</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_about">About</string>
+    <string name="model_ready_title">Math recognition</string>
+    <string name="model_import_about">From files you already have</string>
+    <string name="handwriting_ready_title">Handwriting language</string>
     <string name="style_title_on_page">Title at the top of the first page, not a cover page</string>
     <string name="style_numbered">Number the sections</string>
     <string name="style_header">Title and section at the top of each page</string>

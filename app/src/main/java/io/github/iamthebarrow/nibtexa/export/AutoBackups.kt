@@ -20,18 +20,20 @@ interface BackupFolder {
 
 /**
  * Keeps a few recent backups of the whole library in a folder, at most one a day, so that a lost tablet or an uninstall doesn't lose
- * everything. A failed backup leaves its partial file out, and the older ones stay.
+ * everything. A failed backup leaves its partial file out, and the older ones stay. One without every booklet, as something in the
+ * library can't be read, is marked [PARTIAL] and never takes the place of a complete one, which may hold what it lacks.
  */
 object AutoBackups {
     const val KEEP = 3
     const val PREFIX = "NibTeXa-auto-"
+    const val PARTIAL = "-partial"
     private const val DAY_MILLIS = 24L * 60 * 60 * 1000
 
     fun isDue(now: Long, last: Long): Boolean = now - last >= DAY_MILLIS
 
-    /** Writes today's backup with [write], then removes all but the [KEEP] newest. Returns its name. */
-    fun run(folder: BackupFolder, today: LocalDate, write: (OutputStream) -> Unit): String {
-        val name = "$PREFIX$today${Backup.EXTENSION}"
+    /** Writes today's backup with [write], then removes all but the [KEEP] newest and the [KEEP] newest [complete] ones. Returns its name. */
+    fun run(folder: BackupFolder, today: LocalDate, complete: Boolean = true, write: (OutputStream) -> Unit): String {
+        val name = "$PREFIX$today${if (complete) "" else PARTIAL}${Backup.EXTENSION}"
         if (name in folder.names()) folder.delete(name)
         try {
             folder.create(name).use(write)
@@ -40,7 +42,8 @@ object AutoBackups {
             throw e
         }
         val ours = folder.names().filter { it.startsWith(PREFIX) && it.endsWith(Backup.EXTENSION) }.sortedDescending()
-        ours.drop(KEEP).forEach(folder::delete)
+        val keep = ours.take(KEEP) + ours.filterNot { it.endsWith(PARTIAL + Backup.EXTENSION) }.take(KEEP)
+        (ours - keep.toSet()).forEach(folder::delete)
         return name
     }
 }

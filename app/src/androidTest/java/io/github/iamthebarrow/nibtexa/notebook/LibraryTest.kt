@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -58,7 +59,7 @@ class LibraryTest {
     private fun card(title: String) = composeRule.onNode(hasContentDescription(title, substring = true) and hasContentDescription("page", substring = true))
 
     private fun newBooklet(title: String, paper: Paper) {
-        composeRule.onAllNodesWithText(string(R.string.new_booklet_button)).onFirst().performClick() // an empty library shows it twice
+        composeRule.onAllNodes(hasText(string(R.string.new_booklet_button)) or hasContentDescription(string(R.string.new_booklet_button))).onFirst().performClick() // an empty library shows it twice, and a phone only as an icon
         composeRule.onNode(hasSetTextAction() and hasText(string(R.string.booklet_title))).performTextInput(title) // the dialog, not the search field
         composeRule.onNodeWithText(composeRule.activity.getString(if (paper == Paper.GRID) R.string.paper_grid else R.string.paper_ruled)).performClick()
         composeRule.onNodeWithText(string(R.string.ok)).performClick()
@@ -172,7 +173,7 @@ class LibraryTest {
         waitFor { state().libraryLoaded }
         composeRule.onNodeWithContentDescription(string(R.string.more)).performClick()
         composeRule.onNodeWithText(string(R.string.settings)).performClick()
-        composeRule.onNodeWithText(string(R.string.licences_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.licences_title)).performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText(string(R.string.corpus_capture)).fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithText(string(R.string.text_samples)).fetchSemanticsNodes().isEmpty())
     }

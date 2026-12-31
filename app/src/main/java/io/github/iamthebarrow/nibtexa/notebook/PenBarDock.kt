@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,14 +68,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.iamthebarrow.nibtexa.R
-import io.github.iamthebarrow.nibtexa.core.model.notebook.EraserMode
-import io.github.iamthebarrow.nibtexa.core.model.notebook.EraserSize
 import io.github.iamthebarrow.nibtexa.core.model.Pen
 import io.github.iamthebarrow.nibtexa.core.model.PenKind
+import io.github.iamthebarrow.nibtexa.core.model.notebook.EraserMode
+import io.github.iamthebarrow.nibtexa.core.model.notebook.EraserSize
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
 import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
-import kotlinx.coroutines.launch
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenu
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * The pen bar over the page, open or folded, at one of the [PenDock] places (Phase 14). Drag it
@@ -366,7 +366,7 @@ private fun PenKindButton(state: NotebookUiState, viewModel: NotebookViewModel, 
             compact = compact,
             description = stringResource(R.string.pen_kind_choose),
         )
-        DropdownMenu(expanded = open && pen != null, onDismissRequest = { open = false }, modifier = Modifier.testTag(PEN_KIND_MENU_TAG)) {
+        NibMenu(open && pen != null, onDismiss = { open = false }, modifier = Modifier.testTag(PEN_KIND_MENU_TAG)) {
             PenKind.entries.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(stringResource(kindName(option))) },
@@ -398,7 +398,7 @@ private fun EraserButton(state: NotebookUiState, viewModel: NotebookViewModel, c
             compact = compact,
             description = stringResource(R.string.eraser_choose),
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.testTag(ERASER_MENU_TAG)) {
+        NibMenu(open, onDismiss = { open = false }, modifier = Modifier.testTag(ERASER_MENU_TAG)) {
             EraserMode.entries.forEach { mode ->
                 DropdownMenuItem(
                     text = {
@@ -407,6 +407,7 @@ private fun EraserButton(state: NotebookUiState, viewModel: NotebookViewModel, c
                             Text(stringResource(eraserModeAbout(mode)), style = MaterialTheme.typography.bodySmall, color = p.muted)
                         }
                     },
+                    leadingIcon = { Icon(if (mode == EraserMode.STROKE) NibIcons.ScratchPen else NibIcons.Eraser, contentDescription = null, tint = p.ink) },
                     trailingIcon = { if (mode == settings.mode) Icon(NibIcons.Check, contentDescription = null, tint = p.primary) },
                     onClick = {
                         open = false

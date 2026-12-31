@@ -1,9 +1,9 @@
 package io.github.iamthebarrow.nibtexa.notebook
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -43,8 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.iamthebarrow.nibtexa.R
 import io.github.iamthebarrow.nibtexa.storage.BookletSummary
+import io.github.iamthebarrow.nibtexa.ui.theme.IconTile
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
 import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
+import io.github.iamthebarrow.nibtexa.ui.theme.NibRow
 
 /**
  * The Trash (Phase 21): booklets deleted from the library, until they are restored, deleted for good,
@@ -69,12 +75,16 @@ fun TrashScreen(state: NotebookUiState, viewModel: NotebookViewModel, modifier: 
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.trash_auto_empty), style = MaterialTheme.typography.bodyMedium, color = p.ink, modifier = Modifier.weight(1f))
+            Icon(NibIcons.Clock, contentDescription = null, tint = p.primary, modifier = Modifier.size(22.dp))
+            Text(stringResource(R.string.trash_auto_empty), style = MaterialTheme.typography.bodyMedium, color = p.ink, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
             Switch(checked = state.trashAutoEmpty, onCheckedChange = null)
         }
         if (state.trash.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.trash_empty_state), style = MaterialTheme.typography.bodyLarge, color = p.muted)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    IconTile(NibIcons.Delete, size = 88.dp)
+                    Text(stringResource(R.string.trash_empty_state), style = MaterialTheme.typography.bodyLarge, color = p.muted)
+                }
             }
         } else {
             LazyColumn(
@@ -114,15 +124,42 @@ private fun TrashRow(booklet: BookletSummary, autoEmpty: Boolean, onRestore: () 
     val deleted = if (days == 0) stringResource(R.string.trash_deleted_today) else pluralStringResource(R.plurals.trash_deleted_days, days, days)
     val left = (NotebookViewModel.TRASH_DAYS.toInt() - days).coerceAtLeast(0)
     Surface(shape = RoundedCornerShape(14.dp), color = p.card, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(booklet.title, style = MaterialTheme.typography.titleMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val detail = deleted + if (autoEmpty) " · " + pluralStringResource(R.plurals.trash_days_left, left, left) else ""
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = p.muted)
+        val detail = deleted + if (autoEmpty) " · " + pluralStringResource(R.plurals.trash_days_left, left, left) else ""
+        val about: @Composable (Modifier) -> Unit = { modifier ->
+            Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IconTile(NibIcons.Reading, tint = p.ink, background = p.cover(booklet.cover))
+                Column {
+                    Text(booklet.title, style = MaterialTheme.typography.titleMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = p.muted)
+                }
             }
-            TextButton(onClick = onRestore) { Text(stringResource(R.string.trash_restore)) }
-            TextButton(onClick = onDelete) { Text(stringResource(R.string.trash_delete_for_good), color = p.error) }
         }
+        val actions: @Composable () -> Unit = {
+            TrashAction(NibIcons.Restore, stringResource(R.string.trash_restore), MaterialTheme.colorScheme.primary, onRestore)
+            TrashAction(NibIcons.Delete, stringResource(R.string.trash_delete_for_good), p.error, onDelete)
+        }
+        // On a phone the two actions go under the title, which would have no room beside them.
+        BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            if (maxWidth < 520.dp) {
+                Column {
+                    about(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    about(Modifier.weight(1f))
+                    actions()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrashAction(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Text(label, color = color, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -138,8 +175,8 @@ fun BackupDialog(library: List<BookletSummary>, onSave: (Set<String>?) -> Unit, 
         text = {
             Column(Modifier.testTag(BACKUP_DIALOG_TAG), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.backup_text), style = MaterialTheme.typography.bodyMedium, color = p.ink)
-                ChoiceRow(stringResource(R.string.backup_whole_library), whole) { whole = true }
-                ChoiceRow(stringResource(R.string.backup_chosen), !whole) { whole = false }
+                ChoiceRow(NibIcons.Cards, stringResource(R.string.backup_whole_library), whole) { whole = true }
+                ChoiceRow(NibIcons.Reading, stringResource(R.string.backup_chosen), !whole) { whole = false }
                 if (!whole) {
                     Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                         for (booklet in library) {
@@ -167,15 +204,13 @@ fun BackupDialog(library: List<BookletSummary>, onSave: (Set<String>?) -> Unit, 
 }
 
 @Composable
-private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.padding(start = 8.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Nib.palette.ink)
-    }
+private fun ChoiceRow(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    NibRow(
+        label,
+        Modifier.clip(RoundedCornerShape(12.dp)).selectable(selected, role = Role.RadioButton, onClick = onClick),
+        tile = { IconTile(icon) },
+        trailing = { RadioButton(selected = selected, onClick = null) },
+    )
 }
 
 /** Asks before restoring a checked backup (Phase 21), and how to treat booklets already here. */

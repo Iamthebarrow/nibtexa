@@ -6,15 +6,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -52,7 +52,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import io.github.iamthebarrow.nibtexa.R
-import io.github.iamthebarrow.nibtexa.ink.onPaper
 import io.github.iamthebarrow.nibtexa.core.export.Inline
 import io.github.iamthebarrow.nibtexa.core.export.InlineMath
 import io.github.iamthebarrow.nibtexa.core.export.Style
@@ -61,7 +60,11 @@ import io.github.iamthebarrow.nibtexa.core.model.notebook.TextColor
 import io.github.iamthebarrow.nibtexa.core.model.notebook.TextMark
 import io.github.iamthebarrow.nibtexa.core.model.notebook.TextMarks
 import io.github.iamthebarrow.nibtexa.core.model.notebook.TextSize
+import io.github.iamthebarrow.nibtexa.ink.onPaper
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
+import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenu
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenuItem
 import io.github.iamthebarrow.nibtexa.ui.theme.NibPalette
 
 // ---- Formatting text (Phase 16) -------------------------------------------------------------
@@ -178,13 +181,17 @@ fun FormatBar(value: TextFieldValue, marks: List<TextMark>, onMarks: (List<TextM
             flag(MarkStyle.Typewriter, "tt", stringResource(R.string.format_typewriter), SpanStyle(fontFamily = FontFamily.Monospace))
             Box {
                 FilterChip(selected = false, onClick = { sizeMenu = true }, enabled = selected, label = { Text(stringResource(R.string.format_size)) })
-                DropdownMenu(expanded = sizeMenu, onDismissRequest = { sizeMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.format_none)) }, onClick = {
+                NibMenu(sizeMenu, onDismiss = { sizeMenu = false }) {
+                    NibMenuItem(stringResource(R.string.format_none), NibIcons.Nothing, onClick = {
                         sizeMenu = false
                         onMarks(TextMarks.set(marks, start, end, TextMarks.SIZE, null, length))
                     })
                     TextSize.entries.forEach { size ->
-                        DropdownMenuItem(text = { Text(sizeName(size), fontSize = (0.6f + 0.4f * size.scale).em) }, onClick = {
+                        DropdownMenuItem(text = { Text(sizeName(size), fontSize = (0.6f + 0.4f * size.scale).em) }, leadingIcon = {
+                            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                                Icon(NibIcons.TextPen, contentDescription = null, tint = Nib.palette.primary, modifier = Modifier.size((16f * size.scale).coerceIn(10f, 24f).dp))
+                            }
+                        }, onClick = {
                             sizeMenu = false
                             onMarks(TextMarks.set(marks, start, end, TextMarks.SIZE, MarkStyle.Size(size), length))
                         })
@@ -193,8 +200,8 @@ fun FormatBar(value: TextFieldValue, marks: List<TextMark>, onMarks: (List<TextM
             }
             Box {
                 FilterChip(selected = false, onClick = { colorMenu = true }, enabled = selected, label = { Text(stringResource(R.string.format_color)) })
-                DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.format_none)) }, onClick = {
+                NibMenu(colorMenu, onDismiss = { colorMenu = false }) {
+                    NibMenuItem(stringResource(R.string.format_none), NibIcons.Nothing, onClick = {
                         colorMenu = false
                         onMarks(TextMarks.set(marks, start, end, TextMarks.COLOR, null, length))
                     })

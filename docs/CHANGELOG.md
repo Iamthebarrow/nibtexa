@@ -43,5 +43,9 @@ NibTeXa was built in numbered phases. Code comments such as "Phase 26" refer to 
 | 36 | 2026-11-01 | Documentation reorganized for a public repository |
 | 37 | 2026-11-01 | [Documentation website](https://iamthebarrow.github.io/nibtexa/), published to GitHub Pages |
 | 38 | 2026-12-27 | Crash-safe opening: a page that crashed the app is held back until asked for, and can move to its own booklet |
+| 38 | 2026-12-30 | Backups skip and name a booklet that can't be read, instead of failing, and incomplete automatic ones never replace complete ones |
+| 39 | 2026-12-30 | The library can be a folder tree instead of cards |
+| 40 | 2026-12-30 | Press and hold a booklet for its pages as a slide show, with its options beside or below. The library's header fits a phone |
+| 41 | 2026-12-30 | One look for menus, settings and dialogs: an icon on every choice, settings in groups, and shorter descriptions. An open booklet's menu can be reached on a phone |
 
 Migrations keep notes from every earlier database schema readable (`storage/NotebookDatabase.kt`), and the backup reader keeps every earlier format version (`core/export/Backup.kt`).

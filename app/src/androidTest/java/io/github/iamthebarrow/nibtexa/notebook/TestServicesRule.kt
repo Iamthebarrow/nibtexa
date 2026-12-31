@@ -115,6 +115,8 @@ class TestServicesRule(
     private var fingerDraws: Boolean? = null
     private var penKinds: Map<String, String> = emptyMap()
     private var snapShapes: Boolean? = null
+    private var libraryTree: Boolean? = null
+    private var openBranches: Set<String>? = null
     private var systemClipboard: Boolean? = null
     private var penButtons: Pair<String?, String?> = null to null
     private var eraser: Pair<String?, String?> = null to null
@@ -131,6 +133,9 @@ class TestServicesRule(
         fingerDraws = if (prefs.contains(FINGER_DRAWS)) prefs.getBoolean(FINGER_DRAWS, false) else null
         snapShapes = if (prefs.contains(SNAP_SHAPES)) prefs.getBoolean(SNAP_SHAPES, true) else null
         prefs.edit().remove(SNAP_SHAPES).commit()
+        libraryTree = if (prefs.contains(LIBRARY_TREE)) prefs.getBoolean(LIBRARY_TREE, false) else null
+        openBranches = prefs.getStringSet(OPEN_BRANCHES, null)?.toSet()
+        prefs.edit().remove(LIBRARY_TREE).remove(OPEN_BRANCHES).commit()
         penButtons = prefs.getString(PEN_BUTTON_MAIN, null) to prefs.getString(PEN_BUTTON_SECOND, null)
         prefs.edit().remove(PEN_BUTTON_MAIN).remove(PEN_BUTTON_SECOND).commit()
         eraser = prefs.getString(ERASER_MODE, null) to prefs.getString(ERASER_SIZE, null)
@@ -160,6 +165,8 @@ class TestServicesRule(
             prefs.all.keys.filter { it.startsWith(PEN_KIND) }.forEach { remove(it) }
             penKinds.forEach { (key, value) -> putString(key, value) }
             snapShapes?.let { putBoolean(SNAP_SHAPES, it) } ?: remove(SNAP_SHAPES)
+            libraryTree?.let { putBoolean(LIBRARY_TREE, it) } ?: remove(LIBRARY_TREE)
+            putStringSet(OPEN_BRANCHES, openBranches)
             putString(PEN_BUTTON_MAIN, penButtons.first)
             putString(PEN_BUTTON_SECOND, penButtons.second)
             putString(ERASER_MODE, eraser.first)
@@ -177,6 +184,8 @@ class TestServicesRule(
         const val FINGER_DRAWS = "finger_draws"
         const val PEN_KIND = "pen_kind_"
         const val SNAP_SHAPES = "snap_shapes"
+        const val LIBRARY_TREE = "library_tree"
+        const val OPEN_BRANCHES = "library_open_branches"
         const val PEN_BUTTON_MAIN = "pen_button_main"
         const val PEN_BUTTON_SECOND = "pen_button_second"
         const val ERASER_MODE = "eraser_mode"

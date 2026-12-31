@@ -4,44 +4,59 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.iamthebarrow.nibtexa.R
+import io.github.iamthebarrow.nibtexa.ui.theme.IconTile
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
+import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
+import io.github.iamthebarrow.nibtexa.ui.theme.NibRow
+
+/** What a format belongs to, which gives its icon a colour (Phase 41). */
+enum class FormatFamily { LATEX, MARKDOWN, PDF }
+
+/** A format as [FormatDialog] lists it. */
+interface Format {
+    val icon: ImageVector
+    val family: FormatFamily
+    val title: Int
+    val description: Int
+}
 
 /**
  * The formats a booklet can be exported to (Phases 18 and 20): the Export button lists them, and the
  * chosen one opens the system "Save as" dialog. A new format is one more entry here.
  */
-enum class ExportFormat(@StringRes val title: Int, @StringRes val description: Int, val extension: String, val mimeType: String) {
-    PDF(R.string.format_pdf, R.string.format_pdf_description, "pdf", "application/pdf"),
-    LATEX(R.string.format_latex_zip, R.string.format_latex_zip_export, "zip", "application/zip"),
-    MARKDOWN(R.string.format_markdown_zip, R.string.format_markdown_zip_export, "zip", "application/zip"),
-    ANNOTATED_PDF(R.string.format_annotated_pdf, R.string.format_annotated_pdf_description, "pdf", "application/pdf"),
+enum class ExportFormat(override val icon: ImageVector, override val family: FormatFamily, @StringRes override val title: Int, @StringRes override val description: Int, val extension: String, val mimeType: String) : Format {
+    PDF(NibIcons.PdfFile, FormatFamily.PDF, R.string.format_pdf, R.string.format_pdf_description, "pdf", "application/pdf"),
+    LATEX(NibIcons.TexProject, FormatFamily.LATEX, R.string.format_latex_zip, R.string.format_latex_zip_export, "zip", "application/zip"),
+    MARKDOWN(NibIcons.MarkdownProject, FormatFamily.MARKDOWN, R.string.format_markdown_zip, R.string.format_markdown_zip_export, "zip", "application/zip"),
+    ANNOTATED_PDF(NibIcons.PdfInk, FormatFamily.PDF, R.string.format_annotated_pdf, R.string.format_annotated_pdf_description, "pdf", "application/pdf"),
 }
 
 /**
  * The formats a booklet can be imported from (Phases 18 and 20): the Import button lists them, and the
  * chosen one opens the system file picker with [mimeTypes]. A new format is one more entry here.
  */
-enum class ImportFormat(@StringRes val title: Int, @StringRes val description: Int, val mimeTypes: Array<String>) {
-    LATEX_FILE(R.string.format_tex, R.string.format_tex_import, arrayOf("text/*", "application/x-tex", "application/x-latex", "application/octet-stream")),
-    LATEX_PROJECT(R.string.format_latex_zip, R.string.format_latex_zip_import, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")),
-    MARKDOWN_FILE(R.string.format_markdown, R.string.format_markdown_import, arrayOf("text/markdown", "text/x-markdown", "text/*", "application/octet-stream")),
-    MARKDOWN_PROJECT(R.string.format_markdown_zip, R.string.format_markdown_zip_import, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")),
-    PDF_PAGES(R.string.format_pdf_pages, R.string.format_pdf_pages_import, arrayOf("application/pdf")),
+enum class ImportFormat(override val icon: ImageVector, override val family: FormatFamily, @StringRes override val title: Int, @StringRes override val description: Int, val mimeTypes: Array<String>) : Format {
+    LATEX_FILE(NibIcons.TexFile, FormatFamily.LATEX, R.string.format_tex, R.string.format_tex_import, arrayOf("text/*", "application/x-tex", "application/x-latex", "application/octet-stream")),
+    LATEX_PROJECT(NibIcons.TexProject, FormatFamily.LATEX, R.string.format_latex_zip, R.string.format_latex_zip_import, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")),
+    MARKDOWN_FILE(NibIcons.MarkdownFile, FormatFamily.MARKDOWN, R.string.format_markdown, R.string.format_markdown_import, arrayOf("text/markdown", "text/x-markdown", "text/*", "application/octet-stream")),
+    MARKDOWN_PROJECT(NibIcons.MarkdownProject, FormatFamily.MARKDOWN, R.string.format_markdown_zip, R.string.format_markdown_zip_import, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")),
+    PDF_PAGES(NibIcons.PdfInk, FormatFamily.PDF, R.string.format_pdf_pages, R.string.format_pdf_pages_import, arrayOf("application/pdf")),
 }
 
 /** What an import made: the new booklet's title, its pages, and what was dropped or simplified. */
@@ -49,24 +64,26 @@ data class ImportReport(val title: String, val pages: Int, val warnings: List<St
 
 /** A list of formats to choose from, each with what it is for; choosing one closes the dialog. */
 @Composable
-fun FormatDialog(title: String, formats: List<Pair<String, String>>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+fun FormatDialog(title: String, formats: List<Format>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     val p = Nib.palette
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag(FORMAT_DIALOG_TAG)) {
-                formats.forEachIndexed { i, (name, description) ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = p.card,
-                        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = name) { onPick(i) },
-                    ) {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Text(name, style = MaterialTheme.typography.titleSmall, color = p.ink)
-                            Text(description, style = MaterialTheme.typography.bodySmall, color = p.muted)
-                        }
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).testTag(FORMAT_DIALOG_TAG)) {
+                formats.forEachIndexed { i, format ->
+                    val name = stringResource(format.title)
+                    val (tint, soft) = when (format.family) {
+                        FormatFamily.LATEX -> p.primaryInk to p.primarySoft
+                        FormatFamily.MARKDOWN -> p.math to p.mathChip
+                        FormatFamily.PDF -> p.accent to p.accent.copy(alpha = 0.16f)
                     }
+                    NibRow(
+                        title = name,
+                        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = name) { onPick(i) },
+                        detail = stringResource(format.description),
+                        tile = { IconTile(format.icon, tint, soft, size = 44.dp) },
+                    )
                 }
             }
         },

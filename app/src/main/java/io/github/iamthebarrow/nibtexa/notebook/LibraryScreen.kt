@@ -2,8 +2,6 @@ package io.github.iamthebarrow.nibtexa.notebook
 
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,13 +29,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,21 +69,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.iamthebarrow.nibtexa.R
-import io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Page
+import io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Paper
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Sheet
 import io.github.iamthebarrow.nibtexa.core.model.notebook.SheetSize
 import io.github.iamthebarrow.nibtexa.storage.BookletSummary
-import io.github.iamthebarrow.nibtexa.storage.SearchHit
 import io.github.iamthebarrow.nibtexa.storage.NotebookDatabase
+import io.github.iamthebarrow.nibtexa.storage.SearchHit
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
+import io.github.iamthebarrow.nibtexa.ui.theme.NibChip
 import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
 import io.github.iamthebarrow.nibtexa.ui.theme.NibLogo
 import io.github.iamthebarrow.nibtexa.ui.theme.entrance
 import io.github.iamthebarrow.nibtexa.ui.theme.pressScale
 
-/** What a booklet's long-press menu asks the screen to do. */
+/** What a booklet's preview asks the screen to do. */
 sealed interface BookletAction {
     val id: String
 
@@ -97,8 +97,8 @@ sealed interface BookletAction {
 
 /**
  * The home screen (Phases 12 and 13): a coloured header with search and New booklet, then every
- * booklet as a card on its cover colour, newest first. Tap to open; long-press for rename, cover
- * colour, duplicate, export and delete. Search matches titles and the handwriting's recognized
+ * booklet as a card on its cover colour, newest first. Tap to open; long-press for a preview with
+ * rename, cover colour, duplicate, export and delete ([BookletPreview], Phase 40). Search matches titles and the handwriting's recognized
  * text.
  */
 @Composable
@@ -125,39 +125,44 @@ fun LibraryScreen(
         BoxWithConstraints(Modifier.fillMaxWidth().background(p.header)) {
             val wide = maxWidth >= WIDE_HEADER.dp
             val gutter = if (maxWidth < COMPACT.dp) 16.dp else 32.dp
+            val compact = maxWidth < COMPACT.dp
             val brand = @Composable {
                 NibLogo.Tile(Modifier.size(52.dp))
                 Column {
                     NibLogo.Wordmark(30.sp)
-                    Text(stringResource(R.string.app_tagline), style = MaterialTheme.typography.bodySmall, color = p.muted)
+                    if (!compact) Text(stringResource(R.string.app_tagline), style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             val search = @Composable { m: Modifier -> SearchField(state, viewModel, searching, searchLabel, m) }
             val actions = @Composable {
                 ImportButton(onImport)
-                NewBookletButton { creating = true }
+                if (!compact) NewBookletButton { creating = true }
                 menu { newFolder = true }
             }
             if (wide) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     brand()
-                    Spacer(Modifier.weight(1f))
-                    search(Modifier.widthIn(max = 400.dp).weight(1f, fill = false))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { search(Modifier.widthIn(max = 400.dp).fillMaxWidth()) }
                     actions()
                 }
             } else {
                 Column(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        brand()
-                        Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)) {
+                        // The buttons have their room first, so none is pushed off the screen (Phase 40).
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)) { brand() }
                         actions()
                     }
-                    search(Modifier.fillMaxWidth())
+                    // On a phone, New booklet is a round button beside the search.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        search(Modifier.weight(1f))
+                        if (compact) NewBookletIcon { creating = true }
+                    }
                 }
             }
         }
-        LibraryBody(state, viewModel, onAction, searching, shown, onCreate = { creating = true }, onMove = { moving = it })
+        LibraryBody(state, viewModel, searching, shown, onCreate = { creating = true })
     }
+    state.peek?.let { BookletPreview(it, viewModel, onAction, onMove = { id -> moving = id }) }
     if (newFolder) {
         FolderDialog(
             title = stringResource(R.string.folder_new),
@@ -213,6 +218,16 @@ private fun NewBookletButton(onClick: () -> Unit) {
     }
 }
 
+@Composable
+private fun NewBookletIcon(onClick: () -> Unit) {
+    val p = Nib.palette
+    val label = stringResource(R.string.new_booklet_button)
+    Box(
+        Modifier.size(52.dp).clip(CircleShape).background(p.accent).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(NibIcons.Plus, contentDescription = null, tint = p.onAccent, modifier = Modifier.size(24.dp)) }
+}
+
 /** Import, which asks for the format and then the file (Phase 18). */
 @Composable
 private fun ImportButton(onClick: () -> Unit) {
@@ -223,13 +238,15 @@ private fun ImportButton(onClick: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 18.dp),
         modifier = Modifier.height(48.dp),
     ) {
+        Icon(NibIcons.Load, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.import_button), maxLines = 1)
     }
 }
 
 /** The library's title line and its booklets, or why there are none. */
 @Composable
-private fun LibraryBody(state: NotebookUiState, viewModel: NotebookViewModel, onAction: (BookletAction) -> Unit, searching: Boolean, shown: List<BookletSummary>, onCreate: () -> Unit, onMove: (String) -> Unit) {
+private fun LibraryBody(state: NotebookUiState, viewModel: NotebookViewModel, searching: Boolean, shown: List<BookletSummary>, onCreate: () -> Unit) {
     val p = Nib.palette
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Narrow screens keep two columns of cards, a little smaller, with narrower margins.
@@ -238,23 +255,30 @@ private fun LibraryBody(state: NotebookUiState, viewModel: NotebookViewModel, on
         val gap = if (compact) 16.dp else 28.dp
         Column(Modifier.fillMaxSize()) {
             val open = state.folders.firstOrNull { it.id == state.openFolder }.takeIf { !searching }
-            Row(Modifier.padding(start = if (open != null) gutter - 12.dp else gutter, end = gutter, top = 24.dp, bottom = 12.dp), verticalAlignment = if (open != null) Alignment.CenterVertically else Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (open != null) IconButton(onClick = { viewModel.openFolder(null) }) { Icon(NibIcons.Back, contentDescription = stringResource(R.string.folder_back), tint = p.ink) }
-                Text(
-                    open?.name ?: if (searching) stringResource(R.string.search_results_title) else stringResource(R.string.library_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = p.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                // At the top level, every booklet, those in folders too.
-                val count = if (!searching && open == null) state.library.size else shown.size
-                Text(
-                    pluralStringResource(R.plurals.booklet_count, count, count) + if (searching) "" else " · " + stringResource(R.string.library_order),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = p.muted,
-                )
+            // Search results are always cards, so the tree is there until they are (Phase 39).
+            val tree = state.libraryTree && state.searchResults == null
+            Row(Modifier.fillMaxWidth().padding(start = if (open != null) gutter - 12.dp else gutter, end = gutter, top = 14.dp, bottom = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (open != null) IconButton(onClick = { viewModel.openFolder(null) }) { Icon(NibIcons.Back, contentDescription = stringResource(R.string.folder_back), tint = p.ink) }
+                    Text(
+                        open?.name ?: if (searching) stringResource(R.string.search_results_title) else stringResource(R.string.library_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    // At the top level, every booklet, those in folders too.
+                    val count = if (!searching && open == null) state.library.size else shown.size
+                    Text(
+                        // Narrow screens need the room for the title.
+                        pluralStringResource(R.plurals.booklet_count, count, count) + if (searching || compact) "" else " · " + stringResource(if (tree) R.string.library_order_name else R.string.library_order),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = p.muted,
+                        maxLines = 1,
+                    )
+                }
+                if (!searching && (state.library.isNotEmpty() || state.folders.isNotEmpty())) ViewChoice(state.libraryTree, viewModel::setLibraryTree)
             }
             when {
                 state.libraryLoaded && state.library.isEmpty() && state.folders.isEmpty() -> EmptyLibrary(onCreate = onCreate)
@@ -264,6 +288,7 @@ private fun LibraryBody(state: NotebookUiState, viewModel: NotebookViewModel, on
                 searching && state.searchResults?.isEmpty() == true -> Box(Modifier.fillMaxSize().padding(horizontal = gutter), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.search_empty, state.searchQuery.trim()), style = MaterialTheme.typography.bodyLarge, color = p.muted, textAlign = TextAlign.Center)
                 }
+                tree -> LibraryTree(state, viewModel, compact, gutter)
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(if (compact) COMPACT_CARD_WIDTH.dp else CARD_WIDTH.dp),
                     modifier = Modifier.fillMaxSize().testTag(LIBRARY_TAG),
@@ -278,7 +303,7 @@ private fun LibraryBody(state: NotebookUiState, viewModel: NotebookViewModel, on
                     // Cards rise in one after another, and slide into place when one is added, deleted or reordered.
                     itemsIndexed(shown, key = { _, b -> b.id }) { index, booklet ->
                         val folder = if (searching) state.folders.firstOrNull { it.id == booklet.folderId }?.name else null
-                        BookletCard(booklet, state.thumbnails[booklet.id], state.searchSnippets[booklet.id], folder, viewModel, onAction, onMove, Modifier.animateItem().entrance(index))
+                        BookletCard(booklet, state.thumbnails[booklet.id], state.searchSnippets[booklet.id], folder, viewModel, Modifier.animateItem().entrance(index))
                     }
                 }
             }
@@ -306,15 +331,9 @@ private fun EmptyLibrary(onCreate: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookletCard(booklet: BookletSummary, firstPage: Page?, snippet: SearchHit?, folder: String?, viewModel: NotebookViewModel, onAction: (BookletAction) -> Unit, onMove: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun BookletCard(booklet: BookletSummary, firstPage: Page?, snippet: SearchHit?, folder: String?, viewModel: NotebookViewModel, modifier: Modifier = Modifier) {
     val p = Nib.palette
-    var menu by remember { mutableStateOf(false) }
-    val now = System.currentTimeMillis()
-    val edited = when {
-        booklet.updatedAt <= 0 -> stringResource(R.string.edited_never)
-        now - booklet.updatedAt < DateUtils.MINUTE_IN_MILLIS -> stringResource(R.string.edited_just_now)
-        else -> DateUtils.getRelativeTimeSpanString(booklet.updatedAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
-    }
+    val edited = editedText(booklet)
     val pages = pluralStringResource(R.plurals.booklet_pages, booklet.pageCount, booklet.pageCount)
     val waiting = if (booklet.pending > 0) pluralStringResource(R.plurals.to_confirm, booklet.pending, booklet.pending) else null
     val description = stringResource(R.string.booklet_card, booklet.title, pages, edited) + (waiting?.let { ", $it" } ?: "")
@@ -324,7 +343,7 @@ private fun BookletCard(booklet: BookletSummary, firstPage: Page?, snippet: Sear
             Modifier
                 .pressScale(press)
                 .clip(RoundedCornerShape(18.dp))
-                .combinedClickable(interactionSource = press, indication = ripple(), onClick = { viewModel.openBooklet(booklet.id, snippet) }, onLongClick = { menu = true }, onLongClickLabel = stringResource(R.string.more))
+                .combinedClickable(interactionSource = press, indication = ripple(), onClick = { viewModel.openBooklet(booklet.id, snippet) }, onLongClick = { viewModel.peek(booklet, snippet) }, onLongClickLabel = stringResource(R.string.preview_hold))
                 .semantics { contentDescription = description }
                 .padding(4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -358,14 +377,17 @@ private fun BookletCard(booklet: BookletSummary, firstPage: Page?, snippet: Sear
                 }
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.rename_booklet)) }, onClick = { menu = false; onAction(BookletAction.Rename(booklet.id)) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.cover_colour)) }, onClick = { menu = false; onAction(BookletAction.Cover(booklet.id)) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.duplicate)) }, onClick = { menu = false; viewModel.duplicateBooklet(booklet.id) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.folder_move)) }, onClick = { menu = false; onMove(booklet.id) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.export_more)) }, onClick = { menu = false; onAction(BookletAction.Export(booklet.id)) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.delete), color = p.error) }, onClick = { menu = false; onAction(BookletAction.Delete(booklet.id)) })
-        }
+    }
+}
+
+/** When a booklet was last edited, in words. */
+@Composable
+fun editedText(booklet: BookletSummary): String {
+    val now = System.currentTimeMillis()
+    return when {
+        booklet.updatedAt <= 0 -> stringResource(R.string.edited_never)
+        now - booklet.updatedAt < DateUtils.MINUTE_IN_MILLIS -> stringResource(R.string.edited_just_now)
+        else -> DateUtils.getRelativeTimeSpanString(booklet.updatedAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
     }
 }
 
@@ -400,8 +422,8 @@ private fun NewBookletDialog(defaultCover: Int, onCreate: (String, Paper, Int, S
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, label = { Text(stringResource(R.string.booklet_title)) })
                 Text(stringResource(R.string.paper_for_new), style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Paper.entries.forEach { p -> FilterChip(selected = paper == p, onClick = { paper = p }, label = { Text(paperName(p)) }) }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Paper.entries.forEach { p -> NibChip(paperName(p), paperIcon(p), selected = paper == p, onClick = { paper = p }) }
                 }
                 SheetChoice(sheet) { sheet = it }
                 MarginChoice(margin) { margin = it ?: PageMargin.NORMAL }
@@ -423,9 +445,14 @@ fun MarginChoice(margin: PageMargin?, sameAsBooklet: Boolean = false, onChange: 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.margins), style = MaterialTheme.typography.labelLarge)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (sameAsBooklet) FilterChip(selected = margin == null, onClick = { onChange(null) }, label = { Text(stringResource(R.string.margin_booklet)) })
-            listOf(PageMargin.CHEAT_SHEET to R.string.margin_cheat_sheet, PageMargin.NARROW to R.string.margin_narrow, PageMargin.NORMAL to R.string.margin_normal, PageMargin.WIDE to R.string.margin_wide).forEach { (value, name) ->
-                FilterChip(selected = margin == value, onClick = { onChange(value) }, label = { Text(stringResource(name)) })
+            if (sameAsBooklet) NibChip(stringResource(R.string.margin_booklet), NibIcons.Reading, selected = margin == null, onClick = { onChange(null) })
+            listOf(
+                Triple(PageMargin.CHEAT_SHEET, R.string.margin_cheat_sheet, NibIcons.MarginCheatSheet),
+                Triple(PageMargin.NARROW, R.string.margin_narrow, NibIcons.MarginNarrow),
+                Triple(PageMargin.NORMAL, R.string.margin_normal, NibIcons.MarginNormal),
+                Triple(PageMargin.WIDE, R.string.margin_wide, NibIcons.MarginWide),
+            ).forEach { (value, name, icon) ->
+                NibChip(stringResource(name), icon, selected = margin == value, onClick = { onChange(value) })
             }
         }
     }
@@ -445,8 +472,8 @@ fun SheetChoice(sheet: Sheet, onChange: (Sheet) -> Unit) {
             custom?.let { c -> FilterChip(selected = sheet.size == SheetSize.CUSTOM, onClick = { onChange(c) }, label = { Text(sheetName(c)) }) }
         }
         if (sheet.size != SheetSize.CUSTOM) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !sheet.landscape, onClick = { onChange(sheet.copy(landscape = false)) }, label = { Text(stringResource(R.string.portrait)) })
-            FilterChip(selected = sheet.landscape, onClick = { onChange(sheet.copy(landscape = true)) }, label = { Text(stringResource(R.string.landscape)) })
+            NibChip(stringResource(R.string.portrait), NibIcons.Portrait, selected = !sheet.landscape, onClick = { onChange(sheet.copy(landscape = false)) })
+            NibChip(stringResource(R.string.landscape), NibIcons.Landscape, selected = sheet.landscape, onClick = { onChange(sheet.copy(landscape = true)) })
         }
     }
 }
@@ -479,5 +506,5 @@ private const val COMPACT_CARD_WIDTH = 150
 private const val WIDE_HEADER = 960
 
 /** Narrower than this (a phone, or a tablet in split screen), margins and gaps shrink. */
-private const val COMPACT = 600
+internal const val COMPACT = 600
 private const val COVER_ASPECT = 0.78f

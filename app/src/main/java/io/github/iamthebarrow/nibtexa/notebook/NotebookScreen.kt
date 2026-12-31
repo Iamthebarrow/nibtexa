@@ -3,8 +3,8 @@ package io.github.iamthebarrow.nibtexa.notebook
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -17,19 +17,16 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,13 +43,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -61,28 +56,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,11 +84,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -106,7 +98,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -116,45 +107,47 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.iamthebarrow.nibtexa.NibTeXaApplication
 import io.github.iamthebarrow.nibtexa.R
-import io.github.iamthebarrow.nibtexa.core.model.notebook.MathAlign
+import io.github.iamthebarrow.nibtexa.core.export.Flow
+import io.github.iamthebarrow.nibtexa.core.export.Lists
+import io.github.iamthebarrow.nibtexa.core.model.notebook.Booklet
+import io.github.iamthebarrow.nibtexa.core.model.notebook.BookletInfo
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Bounds
 import io.github.iamthebarrow.nibtexa.core.model.notebook.ColumnMode
-import io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin
-import io.github.iamthebarrow.nibtexa.ink.TYPED_TEXT_HEIGHT
+import io.github.iamthebarrow.nibtexa.core.model.notebook.MathAlign
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Page
+import io.github.iamthebarrow.nibtexa.core.model.notebook.PageMargin
 import io.github.iamthebarrow.nibtexa.core.model.notebook.PageView
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Paper
 import io.github.iamthebarrow.nibtexa.core.model.notebook.RecognitionStatus
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Region
 import io.github.iamthebarrow.nibtexa.core.model.notebook.RegionRole
-import io.github.iamthebarrow.nibtexa.core.export.Flow
-import io.github.iamthebarrow.nibtexa.core.export.Lists
-import io.github.iamthebarrow.nibtexa.core.model.notebook.Booklet
-import io.github.iamthebarrow.nibtexa.core.model.notebook.BookletInfo
 import io.github.iamthebarrow.nibtexa.core.model.notebook.TextMarks
 import io.github.iamthebarrow.nibtexa.core.model.notebook.TheoremKind
+import io.github.iamthebarrow.nibtexa.export.AnnotatedPdf
 import io.github.iamthebarrow.nibtexa.export.BookletPdf
-import io.github.iamthebarrow.nibtexa.feature.mathedit.bridge.ListAlign
 import io.github.iamthebarrow.nibtexa.ink.InkColors
 import io.github.iamthebarrow.nibtexa.ink.InkSurfaceView
 import io.github.iamthebarrow.nibtexa.ink.RegionMark
 import io.github.iamthebarrow.nibtexa.ink.RegionOutline
 import io.github.iamthebarrow.nibtexa.ink.SurfaceMode
+import io.github.iamthebarrow.nibtexa.ink.TYPED_TEXT_HEIGHT
+import io.github.iamthebarrow.nibtexa.ink.TypedMath
 import io.github.iamthebarrow.nibtexa.ink.typedContent
 import io.github.iamthebarrow.nibtexa.ink.typedMaths
-import io.github.iamthebarrow.nibtexa.NibTeXaApplication
-import io.github.iamthebarrow.nibtexa.export.AnnotatedPdf
-import androidx.compose.runtime.produceState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import io.github.iamthebarrow.nibtexa.ink.TypedMath
 import io.github.iamthebarrow.nibtexa.recognition.HANDWRITING_PACK_SIZE_MB
 import io.github.iamthebarrow.nibtexa.sync.SyncActivity
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
+import io.github.iamthebarrow.nibtexa.ui.theme.NibChip
 import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenu
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenuDivider
+import io.github.iamthebarrow.nibtexa.ui.theme.NibMenuItem
 import io.github.iamthebarrow.nibtexa.ui.theme.NibPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * The app's one screen: the library of booklets (the home screen, Phase 12), or the open
@@ -244,14 +237,15 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
                 },
                 menu = { onNewFolder ->
                     AppMenu(state, viewModel) { close ->
-                        if (state.openFolder == null) DropdownMenuItem(text = { Text(stringResource(R.string.folder_new)) }, onClick = { close(); onNewFolder() })
-                        // The Trash, and backing up the whole library (Phase 21).
-                        DropdownMenuItem(
-                            text = { Text(if (state.trash.isEmpty()) stringResource(R.string.trash) else stringResource(R.string.trash_with_count, state.trash.size)) },
-                            onClick = { close(); viewModel.openTrash() },
-                        )
-                        DropdownMenuItem(text = { Text(stringResource(R.string.backup_menu)) }, onClick = { close(); choosingBackup = true }, enabled = !state.exporting)
-                        DropdownMenuItem(text = { Text(stringResource(R.string.restore_menu)) }, onClick = { close(); openBackup.launch(ImportFormat.LATEX_PROJECT.mimeTypes) }, enabled = !state.exporting)
+                        if (state.openFolder == null) {
+                            NibMenuItem(stringResource(R.string.folder_new), NibIcons.FolderNew, onClick = { close(); onNewFolder() })
+                            NibMenuDivider()
+                        }
+                        // Backing up the whole library, and the Trash (Phase 21).
+                        NibMenuItem(stringResource(R.string.backup_menu), NibIcons.Backup, onClick = { close(); choosingBackup = true }, enabled = !state.exporting)
+                        NibMenuItem(stringResource(R.string.restore_menu), NibIcons.Restore, onClick = { close(); openBackup.launch(ImportFormat.LATEX_PROJECT.mimeTypes) }, enabled = !state.exporting)
+                        NibMenuDivider()
+                        NibMenuItem(stringResource(R.string.trash), NibIcons.Delete, onClick = { close(); viewModel.openTrash() }, count = state.trash.size)
                     }
                 },
                 onImport = { choosingImport = true },
@@ -280,7 +274,7 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
     if (choosingExport) {
         FormatDialog(
             title = stringResource(R.string.export_as),
-            formats = ExportFormat.entries.map { stringResource(it.title) to stringResource(it.description) },
+            formats = ExportFormat.entries,
             onPick = { i ->
                 choosingExport = false
                 exports.save(ExportFormat.entries[i], target)
@@ -291,7 +285,7 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
     if (choosingImport) {
         FormatDialog(
             title = stringResource(R.string.import_as),
-            formats = ImportFormat.entries.map { stringResource(it.title) to stringResource(it.description) },
+            formats = ImportFormat.entries,
             onPick = { i ->
                 choosingImport = false
                 importFormat = ImportFormat.entries[i]
@@ -576,11 +570,16 @@ private fun TopBar(state: NotebookUiState, viewModel: NotebookViewModel, exports
     if (pageLayout) PageLayoutDialog(state, viewModel) { pageLayout = false }
     // Pictures come from the system photo picker (Phase 20), which needs no storage permission.
     val pickPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) viewModel.insertPicture(uri) }
+    BoxWithConstraints {
+    // On a phone Export is only its icon, so that every button, and the menu at the end, is on the screen (Phase 41).
+    val compact = maxWidth < COMPACT.dp
     Row(
         Modifier.fillMaxWidth().height(64.dp).background(p.surface).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = viewModel::closeBooklet) { Icon(NibIcons.Back, contentDescription = stringResource(R.string.back_to_library), tint = p.ink) }
+        // The buttons have their room first; a long title is cut short.
+        Box(Modifier.weight(1f)) {
         Column(
             Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = state.loaded, onClickLabel = stringResource(R.string.rename_booklet), onClick = onRename)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -590,7 +589,7 @@ private fun TopBar(state: NotebookUiState, viewModel: NotebookViewModel, exports
                 Text(stringResource(if (saved) R.string.saved else R.string.saving), style = MaterialTheme.typography.labelSmall, color = p.muted)
             }
         }
-        Spacer(Modifier.weight(1f))
+        }
         IconButton(onClick = viewModel::undo, enabled = state.canUndo) {
             val tint by animateColorAsState(if (state.canUndo) p.ink else p.line, label = "undo")
             Icon(NibIcons.Undo, contentDescription = stringResource(R.string.undo), tint = tint)
@@ -599,14 +598,19 @@ private fun TopBar(state: NotebookUiState, viewModel: NotebookViewModel, exports
             val tint by animateColorAsState(if (state.canRedo) p.ink else p.line, label = "redo")
             Icon(NibIcons.Redo, contentDescription = stringResource(R.string.redo), tint = tint)
         }
-        Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(28.dp).background(p.line))
+        if (!compact) Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(28.dp).background(p.line))
         IconButton(
             onClick = { viewModel.setReadingMode(!state.readingMode) },
             modifier = Modifier.clip(CircleShape).background(if (state.readingMode) p.primarySoft else Color.Transparent).semantics { selected = state.readingMode },
         ) {
             Icon(NibIcons.Reading, contentDescription = stringResource(R.string.reading_mode), tint = if (state.readingMode) p.primaryInk else p.ink)
         }
-        Box {
+        val exportLabel = stringResource(R.string.export)
+        if (compact) {
+            IconButton(onClick = { exports.choose(null) }, enabled = state.loaded && !state.exporting) {
+                Icon(NibIcons.Export, contentDescription = exportLabel, tint = p.primary)
+            }
+        } else Box {
             Button(
                 onClick = { exports.choose(null) },
                 enabled = state.loaded && !state.exporting,
@@ -616,32 +620,31 @@ private fun TopBar(state: NotebookUiState, viewModel: NotebookViewModel, exports
             ) {
                 Icon(NibIcons.Export, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.export))
+                Text(exportLabel)
             }
         }
         AppMenu(state, viewModel) { close ->
             // Export asks for the format (Phase 18); the cover and Git sync are here.
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.insert_picture)) },
+            NibMenuItem(
+                stringResource(R.string.insert_picture),
+                NibIcons.Picture,
                 onClick = { close(); pickPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 enabled = state.loaded && !state.pageHeld,
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.clipboard)) },
-                leadingIcon = { Icon(NibIcons.Clipboard, contentDescription = null) },
+            NibMenuItem(
+                stringResource(R.string.clipboard),
+                NibIcons.Clipboard,
                 onClick = { close(); viewModel.setClipboardOpen(true) },
                 enabled = state.loaded && !state.readingMode && !state.pageHeld,
             )
-            DropdownMenuItem(text = { Text(stringResource(R.string.cover_layout)) }, onClick = { close(); coverDialog = true })
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.sync_open)) },
-                leadingIcon = { Icon(NibIcons.Sync, contentDescription = null) },
-                onClick = { close(); viewModel.whenSaved { id -> context.startActivity(SyncActivity.intent(context, id)) } },
-            )
-            DropdownMenuItem(text = { Text(stringResource(R.string.page_layout)) }, onClick = { close(); pageLayout = true }, enabled = !state.pageHeld)
-            DropdownMenuItem(text = { Text(stringResource(R.string.clear_page)) }, onClick = { close(); viewModel.clearInk() }, enabled = state.page.ink.strokes.isNotEmpty() && !state.pageHeld)
-            HorizontalDivider()
+            NibMenuDivider()
+            NibMenuItem(stringResource(R.string.page_layout), NibIcons.PageLayout, onClick = { close(); pageLayout = true }, enabled = !state.pageHeld)
+            NibMenuItem(stringResource(R.string.cover_layout), NibIcons.Cover, onClick = { close(); coverDialog = true })
+            NibMenuItem(stringResource(R.string.sync_open), NibIcons.Sync, onClick = { close(); viewModel.whenSaved { id -> context.startActivity(SyncActivity.intent(context, id)) } })
+            NibMenuDivider()
+            NibMenuItem(stringResource(R.string.clear_page), NibIcons.ClearPage, onClick = { close(); viewModel.clearInk() }, enabled = state.page.ink.strokes.isNotEmpty() && !state.pageHeld, danger = true)
         }
+    }
     }
 }
 
@@ -657,9 +660,10 @@ private fun AppMenu(state: NotebookUiState, viewModel: NotebookViewModel, extra:
     if (settingsOpen) SettingsPanel(state, viewModel) { settingsOpen = false }
     Box {
         IconButton(onClick = { open = true }) { Icon(NibIcons.More, contentDescription = stringResource(R.string.more), tint = p.ink) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        NibMenu(open, onDismiss = { open = false }) {
             extra { open = false }
-            DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { open = false; settingsOpen = true })
+            NibMenuDivider()
+            NibMenuItem(stringResource(R.string.settings), NibIcons.Settings, onClick = { open = false; settingsOpen = true })
         }
     }
 }
@@ -675,19 +679,27 @@ private fun PageLayoutDialog(state: NotebookUiState, viewModel: NotebookViewMode
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.paper), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Paper.entries.forEach { paper -> FilterChip(selected = state.page.paper == paper, onClick = { viewModel.setPaper(paper) }, label = { Text(paperName(paper)) }) }
+                        Paper.entries.forEach { paper -> NibChip(paperName(paper), paperIcon(paper), selected = state.page.paper == paper, onClick = { viewModel.setPaper(paper) }) }
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.columns), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(ColumnMode.AUTO to R.string.columns_auto, ColumnMode.ONE to R.string.columns_one, ColumnMode.TWO to R.string.columns_two).forEach { (mode, name) ->
-                            FilterChip(selected = state.page.columns == mode, onClick = { viewModel.setColumns(mode) }, label = { Text(stringResource(name)) })
+                        listOf(
+                            Triple(ColumnMode.AUTO, R.string.columns_auto, NibIcons.ColumnsAuto),
+                            Triple(ColumnMode.ONE, R.string.columns_one, NibIcons.ColumnsOne),
+                            Triple(ColumnMode.TWO, R.string.columns_two, NibIcons.ColumnsTwo),
+                        ).forEach { (mode, name, icon) ->
+                            NibChip(stringResource(name), icon, selected = state.page.columns == mode, onClick = { viewModel.setColumns(mode) })
                         }
                     }
                 }
                 MarginChoice(state.page.margin, sameAsBooklet = true) { viewModel.setPageMargin(it) }
-                TextButton(onClick = viewModel::fitPageToMargins) { Text(stringResource(R.string.fit_to_margins)) }
+                TextButton(onClick = viewModel::fitPageToMargins) {
+                    Icon(NibIcons.FitWidth, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.fit_to_margins))
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
@@ -715,16 +727,16 @@ private fun CoverDialog(state: NotebookUiState, viewModel: NotebookViewModel, on
                     supportingText = { Text(stringResource(R.string.author_booklet_hint)) },
                 )
                 Text(stringResource(R.string.math_align), style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MathAlign.entries.forEach { option ->
-                        FilterChip(selected = align == option, onClick = { align = option }, label = { Text(alignName(option)) })
+                        NibChip(alignName(option), alignIcon(option), selected = align == option, onClick = { align = option })
                     }
                 }
                 SheetChoice(sheet) { sheet = it }
                 MarginChoice(style.margin) { style = style.copy(margin = it ?: PageMargin.NORMAL) }
-                DocumentSwitch(R.string.style_title_on_page, style.titleOnFirstPage) { style = style.copy(titleOnFirstPage = it) }
-                DocumentSwitch(R.string.style_numbered, style.numberedSections) { style = style.copy(numberedSections = it) }
-                DocumentSwitch(R.string.style_header, style.runningHeader) { style = style.copy(runningHeader = it) }
+                DocumentSwitch(NibIcons.TitleOnPage, R.string.style_title_on_page, style.titleOnFirstPage) { style = style.copy(titleOnFirstPage = it) }
+                DocumentSwitch(NibIcons.Numbered, R.string.style_numbered, style.numberedSections) { style = style.copy(numberedSections = it) }
+                DocumentSwitch(NibIcons.RunningHeader, R.string.style_header, style.runningHeader) { style = style.copy(runningHeader = it) }
                 Text(stringResource(R.string.cover_layout_note), style = MaterialTheme.typography.bodySmall, color = Nib.palette.muted)
             }
         },
@@ -734,9 +746,10 @@ private fun CoverDialog(state: NotebookUiState, viewModel: NotebookViewModel, on
 }
 
 @Composable
-private fun DocumentSwitch(name: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun DocumentSwitch(icon: ImageVector, name: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(name), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
+        Icon(icon, contentDescription = null, tint = Nib.palette.primary, modifier = Modifier.size(22.dp))
+        Text(stringResource(name), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
         Switch(checked = checked, onCheckedChange = null)
     }
 }
@@ -749,6 +762,12 @@ private fun alignName(align: MathAlign): String = stringResource(
         MathAlign.RIGHT -> R.string.align_right
     },
 )
+
+private fun alignIcon(align: MathAlign): ImageVector = when (align) {
+    MathAlign.LEFT -> NibIcons.AlignLeft
+    MathAlign.CENTER -> NibIcons.AlignCenter
+    MathAlign.RIGHT -> NibIcons.AlignRight
+}
 
 @Composable
 private fun NameDialog(title: String, initial: String, onDone: (String) -> Unit, onDismiss: () -> Unit) {
@@ -823,15 +842,15 @@ private fun SelectionBar(state: NotebookUiState, viewModel: NotebookViewModel, m
             SelectionAction(NibIcons.Convert, stringResource(R.string.convert)) { viewModel.makeRegion() }
             Box {
                 SelectionAction(NibIcons.Region, stringResource(R.string.make_region)) { roleMenu = true }
-                DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                NibMenu(roleMenu, onDismiss = { roleMenu = false }) {
                     // Headings by level, so a title is one choice (Phase 15).
                     RegionRole.entries.forEach { role ->
                         if (role == RegionRole.HEADING) {
                             (1..3).forEach { level ->
-                                DropdownMenuItem(text = { Text(stringResource(R.string.kind_heading, level)) }, onClick = { roleMenu = false; viewModel.makeRegion(role, level) })
+                                NibMenuItem(stringResource(R.string.kind_heading, level), roleIcon(role), onClick = { roleMenu = false; viewModel.makeRegion(role, level) }, tint = p.roleColor(role))
                             }
                         } else {
-                            DropdownMenuItem(text = { Text(roleName(role)) }, onClick = { roleMenu = false; viewModel.makeRegion(role) })
+                            NibMenuItem(roleName(role), roleIcon(role), onClick = { roleMenu = false; viewModel.makeRegion(role) }, tint = p.roleColor(role))
                         }
                     }
                 }
@@ -1148,9 +1167,9 @@ private fun RegionEditor(state: NotebookUiState, region: Region, viewModel: Note
             Text(stringResource(R.string.region_title, region.id, statusText(page, region, recognizing)), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Box {
                 TextButton(onClick = { roleMenu = true }, enabled = !recognizing) { Text(roleName(region.role)) }
-                DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                NibMenu(roleMenu, onDismiss = { roleMenu = false }) {
                     RegionRole.entries.forEach { role ->
-                        DropdownMenuItem(text = { Text(roleName(role)) }, onClick = { roleMenu = false; viewModel.changeRole(region.id, role) })
+                        NibMenuItem(roleName(role), roleIcon(role), onClick = { roleMenu = false; viewModel.changeRole(region.id, role) }, chosen = role == region.role, tint = Nib.palette.roleColor(role))
                     }
                 }
             }
@@ -1425,6 +1444,20 @@ private fun roleName(role: RegionRole): String = stringResource(
     },
 )
 
+private fun roleIcon(role: RegionRole): ImageVector = when (role) {
+    RegionRole.MATH -> NibIcons.MathPen
+    RegionRole.TEXT -> NibIcons.TextPen
+    RegionRole.HEADING -> NibIcons.Heading
+    RegionRole.FIGURE -> NibIcons.Picture
+    RegionRole.EXCLUDED -> NibIcons.Nothing
+}
+
+internal fun paperIcon(paper: Paper): ImageVector = when (paper) {
+    Paper.BLANK -> NibIcons.PaperBlank
+    Paper.RULED -> NibIcons.PaperRuled
+    Paper.GRID -> NibIcons.PaperGrid
+}
+
 @Composable
 internal fun paperName(paper: Paper): String = stringResource(
     when (paper) {
@@ -1498,16 +1531,16 @@ private fun ZoomPill(state: NotebookUiState, viewModel: NotebookViewModel, pageW
     var menu by remember { mutableStateOf(false) }
     Box {
         FloatingPill(icon = NibIcons.Search, label = stringResource(R.string.zoom_level, percent), onClick = { menu = true }, container = p.surface, content = p.ink)
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.zoom_actual)) }, onClick = {
+        NibMenu(menu, onDismiss = { menu = false }) {
+            NibMenuItem(stringResource(R.string.zoom_actual), NibIcons.ZoomActual, onClick = {
                 menu = false
                 viewModel.onView(view.copy(scale = 1f).within(state.sheet, pageWidth.value, pageHeight.value), final = true)
             })
-            DropdownMenuItem(text = { Text(stringResource(R.string.zoom_fit)) }, onClick = {
+            NibMenuItem(stringResource(R.string.zoom_fit), NibIcons.FitWidth, onClick = {
                 menu = false
                 viewModel.onView(PageView.fitWidth(state.sheet, pageWidth.value, pageHeight.value), final = true)
             })
-            DropdownMenuItem(text = { Text(stringResource(R.string.zoom_whole)) }, onClick = {
+            NibMenuItem(stringResource(R.string.zoom_whole), NibIcons.WholePage, onClick = {
                 menu = false
                 viewModel.onView(PageView.wholePage(state.sheet, pageWidth.value, pageHeight.value), final = true)
             })

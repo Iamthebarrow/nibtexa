@@ -514,7 +514,7 @@ class NotebookStorageTest {
         val copy = repository.duplicateBooklet(source, "Copy")!!.id
         assertEquals(folder, repository.library().first { it.id == copy }.folderId)
 
-        val booklets = repository.backupBooklets(null)
+        val booklets = repository.backupBooklets(null).booklets
         val folders = repository.backupFolders(booklets, all = true)
         assertEquals(listOf("Term"), folders.map { it.name })
         repository.deleteBooklet(source)
@@ -527,6 +527,23 @@ class NotebookStorageTest {
         repository.updateFolder(folder, "Renamed", 1)
         repository.restore(emptyList(), replace = false, folders = folders)
         assertEquals("Renamed", repository.folders().single().name)
+        db.close()
+    }
+
+    @Test
+    fun aBackupLeavesOutOnlyTheBookletItCannotRead() = runBlocking<Unit> {
+        val db = NotebookDatabase.open(context, dbName)
+        val repository = NotebookRepository(db.dao())
+        val good = listOf(repository.createBooklet("Control").id, repository.createBooklet("Signals").id)
+        val bad = repository.createBooklet("Broken")
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO stroke (pageId, id, tool, pen, startTimeMillis, points, kind) VALUES ('${bad.pages.single().id}', 1, 'STYLUS', 'MATH', 0, 'not ink', 'GEL')",
+        )
+        val copy = repository.backupBooklets(null)
+        assertEquals(good.toSet(), copy.booklets.map { it.booklet.id }.toSet())
+        assertEquals(listOf("Broken"), copy.unreadable)
+        // One that wasn't asked for isn't mentioned.
+        assertEquals(emptyList<String>(), repository.backupBooklets(setOf(good[0])).unreadable)
         db.close()
     }
 

@@ -22,6 +22,7 @@ import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.view.View
+import androidx.core.graphics.scale
 import androidx.core.graphics.withMatrix
 import io.github.iamthebarrow.nibtexa.core.export.GraphPlot
 import io.github.iamthebarrow.nibtexa.core.export.GraphPlotted
@@ -95,8 +96,14 @@ fun typedMaths(typed: List<TypedContent>): List<Pair<String, String>> =
         typed.flatMap { t -> t.text?.let { s -> InlineMath.find(s).map { r -> s.substring(r.first + 1, r.last).let { it to it } } }.orEmpty() } +
         typed.flatMap { t -> t.diagram?.labels.orEmpty().mapNotNull { l -> l.latex?.let { it to it } } }
 
-/** Captured maths for the page: an ink mask, and its baseline in pixels from the top (inline maths). */
-class TypedMath(val bitmap: Bitmap, val baseline: Float)
+/**
+ * Captured maths for the page: an ink mask, and its baseline in pixels from the top (inline maths). [width] and [height] are as
+ * captured, also when [bitmap] is smaller.
+ */
+class TypedMath(val bitmap: Bitmap, val baseline: Float, val width: Int = bitmap.width, val height: Int = bitmap.height) {
+    /** Half as large, for a page drawn small (Phase 40): drawn from the full size, thin lines such as a fraction's would drop out. */
+    fun halved(): TypedMath = TypedMath(bitmap.scale(((bitmap.width + 1) / 2).coerceAtLeast(1), ((bitmap.height + 1) / 2).coerceAtLeast(1)), baseline, width, height)
+}
 
 /**
  * Draws typed regions (Phase 18) where ink would be: text and headings set in page units, with
@@ -264,8 +271,8 @@ internal class TypedRegionsView(context: Context) : View(context) {
     private class MathSpan(private val math: TypedMath, private val units: Float, color: Int) : ReplacementSpan() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN) }
         private val above = math.baseline * units
-        private val below = (math.bitmap.height - math.baseline) * units
-        private val width = math.bitmap.width * units
+        private val below = (math.height - math.baseline) * units
+        private val width = math.width * units
 
         override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
             fm?.let {
@@ -304,7 +311,7 @@ internal class TypedRegionsView(context: Context) : View(context) {
                     val units = unitsPerPixel(DiagramRenderer.MATH_SIZE)
                     DiagramRenderer.draw(
                         this, diagramPlots.getOrPut(diagram) { DiagramGeometry.plot(diagram) }, b, colors.text,
-                        maths = { latex -> maths[latex]?.let { DiagramMath(it.bitmap, it.bitmap.width * units, it.bitmap.height * units) } },
+                        maths = { latex -> maths[latex]?.let { DiagramMath(it.bitmap, it.width * units, it.height * units) } },
                         selected = diagramMark?.takeIf { it.first == item.id }?.second,
                         mark = colors.selection,
                     )
@@ -312,8 +319,8 @@ internal class TypedRegionsView(context: Context) : View(context) {
                     val image = maths[item.latex] ?: continue
                     // Maths a little larger than the text, made smaller if it is wider than its box.
                     val units = unitsPerPixel(TEXT_SIZE * MATH_SCALE)
-                    var w = image.bitmap.width * units
-                    var h = image.bitmap.height * units
+                    var w = image.width * units
+                    var h = image.height * units
                     val room = b.right - b.left
                     if (w > room && room > 0f) {
                         h *= room / w
@@ -347,6 +354,9 @@ internal class TypedRegionsView(context: Context) : View(context) {
 
         /** The captures' size: MathLive's inline maths is 22 CSS pixels per em. */
         const val MATH_PX_PER_EM = 22f
+
+        /** How many times larger the captures are than equations on a page of [sheetWidth] units drawn [pixels] wide. */
+        fun captureRatio(density: Float, sheetWidth: Float, pixels: Int): Float = MATH_PX_PER_EM * density * sheetWidth / (TEXT_SIZE * MATH_SCALE * pixels)
 
         private const val MAX_PLOTS = 16
         private const val OBJECT = "￼"

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -164,19 +165,19 @@ class EverydayUseTest {
         composeRule.onNodeWithText(string(R.string.settings)).performClick()
         composeRule.onNodeWithTag(SETTINGS_TAG).assertIsDisplayed()
         listOf(R.string.author_name_menu, R.string.model_import, R.string.auto_regions, R.string.snap_shapes, R.string.clipboard_system, R.string.licences_title).forEach {
-            composeRule.onNodeWithText(string(it)).assertIsDisplayed()
+            composeRule.onNodeWithText(string(it)).performScrollTo().assertIsDisplayed()
         }
         shot("everyday-settings.png")
 
         // The switches work from here.
         val snap = state().snapShapes
-        composeRule.onNodeWithText(string(R.string.snap_shapes)).performClick()
+        composeRule.onNodeWithText(string(R.string.snap_shapes)).performScrollTo().performClick()
         waitFor { state().snapShapes != snap }
-        composeRule.onNodeWithText(string(R.string.snap_shapes)).performClick()
+        composeRule.onNodeWithText(string(R.string.snap_shapes)).performScrollTo().performClick()
         waitFor { state().snapShapes == snap }
 
         // The app's author name is changed in one place.
-        composeRule.onNodeWithText(string(R.string.author_name_menu)).performClick()
+        composeRule.onNodeWithText(string(R.string.author_name_menu)).performScrollTo().performClick()
         composeRule.onNodeWithText(string(R.string.author_app_title)).assertIsDisplayed()
     }
 

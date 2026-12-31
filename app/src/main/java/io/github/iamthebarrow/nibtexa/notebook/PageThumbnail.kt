@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -31,7 +32,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import io.github.iamthebarrow.nibtexa.NibTeXaApplication
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Page
+import io.github.iamthebarrow.nibtexa.core.model.notebook.PageView
+import io.github.iamthebarrow.nibtexa.ink.InkColors
 import io.github.iamthebarrow.nibtexa.ink.InkStrokes
+import io.github.iamthebarrow.nibtexa.ink.PageTransform
+import io.github.iamthebarrow.nibtexa.ink.TypedMath
+import io.github.iamthebarrow.nibtexa.ink.TypedRegionsView
+import io.github.iamthebarrow.nibtexa.ink.typedContent
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Paper
 import io.github.iamthebarrow.nibtexa.core.model.notebook.RegionRole
 import io.github.iamthebarrow.nibtexa.core.model.notebook.Sheet
@@ -46,9 +53,11 @@ import kotlin.math.roundToInt
  * ([aspect]); a taller box shows the cover below it, a shorter one cuts the page off at the bottom.
  * Typed regions (Phase 18) show as a page preview does: a bar per line of text, thicker for
  * headings, and a tinted block for an equation. Pictures and an imported PDF page are drawn small.
+ *
+ * Enlarged (Phase 40), with [maths] given, they are drawn in full by the page's own view, as in the PDF export.
  */
 @Composable
-fun PageThumbnail(page: Page, sheet: Sheet, modifier: Modifier = Modifier) {
+fun PageThumbnail(page: Page, sheet: Sheet, modifier: Modifier = Modifier, maths: Map<String, TypedMath>? = null) {
     val paths = remember(page.ink) {
         page.ink.strokes.map { stroke ->
             val path = Path()
@@ -59,13 +68,14 @@ fun PageThumbnail(page: Page, sheet: Sheet, modifier: Modifier = Modifier) {
     }
     val typed = remember(page.regions) { page.regions.filter { it.typed } }
     // Graphs (Phase 25), worked out once, with few points: they are small here.
-    val graphs = remember(typed) { typed.mapNotNull { r -> r.graph?.let { g -> orNull { r.id to GraphPlot.of(g, THUMBNAIL_POINTS) } } }.toMap() }
+    val graphs = remember(typed) { if (maths != null) emptyMap() else typed.mapNotNull { r -> r.graph?.let { g -> orNull { r.id to GraphPlot.of(g, THUMBNAIL_POINTS) } } }.toMap() }
     val store = (LocalContext.current.applicationContext as NibTeXaApplication).pictures
     val names = remember(page.background, typed) { listOfNotNull(page.background) + typed.mapNotNull { it.picture } }
     val images by produceState(emptyMap<String, ImageBitmap>(), names) {
-        value = withContext(Dispatchers.IO) { names.distinct().mapNotNull { n -> store.bitmap(n, THUMBNAIL_PIXELS)?.let { n to it.asImageBitmap() } }.toMap() }
+        value = withContext(Dispatchers.IO) { names.distinct().mapNotNull { n -> store.bitmap(n, if (maths != null) ENLARGED_PIXELS else THUMBNAIL_PIXELS)?.let { n to it.asImageBitmap() } }.toMap() }
     }
     val palette = Nib.palette
+    val full = if (maths != null) fullLayer(page, maths, images) else null
     Canvas(modifier) {
         drawRect(palette.paper)
         val scale = size.width / sheet.width
@@ -87,15 +97,15 @@ fun PageThumbnail(page: Page, sheet: Sheet, modifier: Modifier = Modifier) {
                 }
             }
         }
-        for (r in typed) {
+        if (full != null) scale(scale, pivot = Offset.Zero) { drawSafely { full.draw(it) } }
+        else for (r in typed) {
             val image = r.picture?.let { images[it] } ?: continue
             val b = r.bounds
             drawImage(image, dstOffset = IntOffset((b.left * scale).roundToInt(), (b.top * scale).roundToInt()), dstSize = IntSize(((b.right - b.left) * scale).roundToInt().coerceAtLeast(1), ((b.bottom - b.top) * scale).roundToInt().coerceAtLeast(1)))
         }
         scale(scale, pivot = Offset.Zero) {
-
             for ((path, pen, width) in paths) drawPath(path, palette.penColor(pen), style = Stroke(width = INK_WIDTH_DP * width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            for (r in typed) {
+            if (full == null) for (r in typed) {
                 val b = r.bounds
                 when {
                     r.picture != null -> Unit
@@ -123,6 +133,24 @@ fun PageThumbnail(page: Page, sheet: Sheet, modifier: Modifier = Modifier) {
     }
 }
 
+/** The page's own view of its typed regions, off screen and one pixel to a page unit. */
+@Composable
+private fun fullLayer(page: Page, maths: Map<String, TypedMath>, images: Map<String, ImageBitmap>): TypedRegionsView {
+    val context = LocalContext.current
+    val dark = Nib.palette.dark
+    // A new one for each change, so that the canvas draws again.
+    return remember(page.regions, maths, images, dark) {
+        val density = context.resources.displayMetrics.density
+        TypedRegionsView(context).apply {
+            setTransform(PageTransform(density).apply { set(PageView(1f / density)) })
+            setColors(if (dark) InkColors.DARK else InkColors.LIGHT)
+            setTyped(typedContent(page))
+            setMaths(maths)
+            setPictures(images.mapValues { it.value.asAndroidBitmap() })
+        }
+    }
+}
+
 /** Part of a thumbnail that can't be drawn is left out: the library must open whatever is on a page (Phase 38). */
 private inline fun DrawScope.drawSafely(crossinline draw: (android.graphics.Canvas) -> Unit) = drawIntoCanvas {
     val canvas = it.nativeCanvas
@@ -144,3 +172,4 @@ fun Sheet.aspect(): Float = width / height
 private const val THUMBNAIL_POINTS = 120
 private const val INK_WIDTH_DP = 6f
 private const val THUMBNAIL_PIXELS = 480
+private const val ENLARGED_PIXELS = 1600
