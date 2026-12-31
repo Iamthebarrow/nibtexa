@@ -6,7 +6,7 @@ Without the model the app still works: writing, lasso, regions, typing the LaTeX
 
 ## Downloading it in the app
 
-More → Settings → **Download math recognition…**. It's about 1.25 GB, needs more room than that while it comes down, and goes on where it stopped if interrupted. The files are the authors' own, at a pinned commit, checked against their SHA-256.
+The introduction offers it, and it's in More → Settings → **Download math recognition…**. It's about 1.25 GB, and needs more room than that while it comes down. It downloads while NibTeXa is open; Android may pause it while you use another app. If it's interrupted, it goes on where it stopped once the app is open and connected, unless you stopped it. On mobile data it asks first. Math you write meanwhile is read when the model is ready. The files are the authors' own, at a pinned commit, checked against their SHA-256.
 
 **What it costs,** measured on an emulator with 6 GB of memory: the app's memory goes from about 150 MB to about 1.7 GB, loading takes about 10 s, and a recognition about 1.3 s on a host computer's CPU. A real tablet will be slower. With less than 6 GB of memory, the download warns first, and the app waits to load the model until the first conversion. Tablets with 4 GB may struggle.
 

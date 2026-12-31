@@ -248,6 +248,100 @@ class BookletPreviewTest {
         waitFor { state().peek!!.index != index }
     }
 
+    /** Opens the Trash with "Signals" in it, deleted from a folder. */
+    private fun trashed(id: String): String {
+        val folder = runBlocking {
+            services.freshRepository().run {
+                val folder = createFolder("Autumn", 1)
+                moveToFolder(id, folder)
+                moveToTrash(id)
+                folder
+            }
+        }
+        start()
+        onViewModel { it.openTrash() }
+        waitFor { state().trashCovers.containsKey(id) }
+        return folder
+    }
+
+    /** Phase 45: the same for a booklet in the Trash, which can be looked at but not opened. */
+    @Test
+    fun aDeletedBookletIsPreviewedWithRestoreAndDeleteBesideOrBelow() {
+        val (id, _) = signals()
+        val folder = trashed(id)
+        screenshot("trash-covers.png")
+        hold("Signals")
+        runCatching { stopSlideShow() }
+        composeRule.onNodeWithText(string(R.string.preview_open)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(R.string.rename_booklet)).assertDoesNotExist()
+        onViewModel { it.turnPeek(-it.state.value.peek!!.index) }
+        waitFor { state().peek!!.slide!!.index == 0 }
+        Thread.sleep(2_500) // the maths is typeset
+
+        // A tap on the page only starts or stops the slide show.
+        composeRule.onNodeWithTag(BOOKLET_PREVIEW_PAGE_TAG).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.preview_pause)).assertIsDisplayed()
+        composeRule.onNodeWithTag(BOOKLET_PREVIEW_PAGE_TAG).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.preview_play)).assertIsDisplayed()
+        assertEquals(Screen.TRASH, state().screen)
+
+        fun beside(): Boolean {
+            val page = composeRule.onNodeWithTag(BOOKLET_PREVIEW_PAGE_TAG).getUnclippedBoundsInRoot()
+            return listOf(R.string.trash_restore, R.string.trash_delete_for_good).map {
+                composeRule.onNodeWithText(string(it)).assertIsDisplayed()
+                val option = composeRule.onNodeWithText(string(it)).getUnclippedBoundsInRoot()
+                assertTrue("$option overlaps $page", option.left >= page.right || option.top >= page.bottom)
+                option.left >= page.right
+            }.distinct().single()
+        }
+        val first = onActivityConfig()
+        assertEquals(first, beside())
+        screenshot(if (first) "trash-preview-wide.png" else "trash-preview-tall.png")
+        rotated = true
+        if (instrumentation.uiAutomation.run { setRotation(UiAutomation.ROTATION_FREEZE_90) }) {
+            waitFor { onActivityConfig() == !first }
+            waitFor { composeRule.onNodeWithTag(BOOKLET_PREVIEW_PAGE_TAG).assertIsDisplayed(); true }
+            assertEquals(!first, beside())
+            screenshot(if (!first) "trash-preview-wide.png" else "trash-preview-tall.png")
+        }
+
+        // Back closes only the preview. Restoring puts the booklet in its folder again.
+        Espresso.pressBack()
+        waitFor { state().peek == null }
+        assertEquals(Screen.TRASH, state().screen)
+        hold("Signals")
+        composeRule.onNodeWithText(string(R.string.trash_restore)).performClick()
+        waitFor { state().trash.isEmpty() && state().library.any { it.id == id } }
+        assertNull(state().peek)
+        assertEquals(folder, state().library.single { it.id == id }.folderId)
+        onViewModel { it.closeTrash() }
+        assertTrue(state().trashCovers.isEmpty())
+    }
+
+    @Test
+    fun aHeldPageInTheTrashIsNotDrawnAndASinglePageStaysOnATap() {
+        val (id, pages) = signals()
+        services.crashGuard().begin(CrashGuard.Opening(id, pages[0], 1))
+        services.crashGuard().recover()
+        val single = runBlocking { services.freshRepository().run { library().single { it.title == "Single" }.id.also { moveToTrash(it); moveToTrash(id) } } }
+        start()
+        onViewModel { it.openTrash() }
+        waitFor { state().trashCovers.keys == setOf(single) }
+        hold("Signals")
+        runCatching { stopSlideShow() }
+        onViewModel { it.turnPeek(-it.state.value.peek!!.index) }
+        waitFor { state().peek!!.slide!!.index == 0 }
+        composeRule.onNodeWithText(string(R.string.preview_held_trash)).assertIsDisplayed()
+        Espresso.pressBack()
+        waitFor { state().peek == null }
+
+        hold("Single")
+        composeRule.onNodeWithTag(BOOKLET_PREVIEW_PAGE_TAG).performClick()
+        Thread.sleep(300)
+        composeRule.onNodeWithTag(BOOKLET_PREVIEW_TAG).assertIsDisplayed()
+        assertEquals(Screen.TRASH, state().screen)
+    }
+
     @Test
     fun theHeaderButtonsAreAllOnTheScreen() {
         signals()

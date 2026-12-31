@@ -264,8 +264,9 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
         }
         }
         val compact = LocalWindowInfo.current.containerDpSize.width < COMPACT.dp
+        val offer = modelOfferShown(state)
         // Clear of the introduction's buttons, and on a phone of an open booklet's.
-        val clear = if (state.introduction == Introduction.SHOWN) 92.dp else if (compact && state.screen == Screen.BOOKLET && tipNow(state) != null) 224.dp else 24.dp
+        val clear = if (state.introduction == Introduction.SHOWN) 92.dp else if (compact && state.screen == Screen.BOOKLET && (offer || tipNow(state) != null)) 224.dp else 24.dp
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = clear).widthIn(max = 720.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -275,7 +276,7 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
                 Toast(stringResource(R.string.model_setup_progress, percent), progress = true)
             }
             Messages(state, viewModel)
-            tipNow(state)?.let { tip -> TipCard(tip, onDone = { viewModel.tipSeen(tip) }) }
+            if (offer) ModelOfferCard(viewModel) else tipNow(state)?.let { tip -> TipCard(tip, onDone = { viewModel.tipSeen(tip) }) }
         }
     }
     if (choosingExport) {
@@ -329,6 +330,15 @@ fun NotebookScreen(modifier: Modifier = Modifier, viewModel: NotebookViewModel =
                 saveBackup.launch(viewModel.backupFileName())
             },
             onDismiss = { choosingBackup = false },
+        )
+    }
+    if (state.askModelMobile) {
+        AlertDialog(
+            onDismissRequest = viewModel::cancelModelMobile,
+            title = { Text(stringResource(R.string.model_download)) },
+            text = { Text(stringResource(R.string.model_download_mobile)) },
+            confirmButton = { TextButton(onClick = { viewModel.downloadModel(allowMobileData = true) }) { Text(stringResource(R.string.model_download_go)) } },
+            dismissButton = { TextButton(onClick = viewModel::cancelModelMobile) { Text(stringResource(R.string.cancel)) } },
         )
     }
     state.crashNotice?.let { CrashDialog(it, viewModel) }

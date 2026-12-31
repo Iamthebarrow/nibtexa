@@ -160,6 +160,7 @@ fun LibraryScreen(
                 }
             }
         }
+        state.modelDownload?.let { ModelProgress(it, viewModel::stopModelDownload) }
         LibraryBody(state, viewModel, searching, shown, onCreate = { creating = true })
     }
     state.peek?.let { BookletPreview(it, viewModel, onAction, onMove = { id -> moving = id }) }
@@ -329,7 +330,6 @@ private fun EmptyLibrary(onCreate: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookletCard(booklet: BookletSummary, firstPage: Page?, snippet: SearchHit?, folder: String?, viewModel: NotebookViewModel, modifier: Modifier = Modifier) {
     val p = Nib.palette
@@ -337,13 +337,40 @@ private fun BookletCard(booklet: BookletSummary, firstPage: Page?, snippet: Sear
     val pages = pluralStringResource(R.plurals.booklet_pages, booklet.pageCount, booklet.pageCount)
     val waiting = if (booklet.pending > 0) pluralStringResource(R.plurals.to_confirm, booklet.pending, booklet.pending) else null
     val description = stringResource(R.string.booklet_card, booklet.title, pages, edited) + (waiting?.let { ", $it" } ?: "")
+    CoverCard(booklet, firstPage, description, waiting, onClick = { viewModel.openBooklet(booklet.id, snippet) }, onHold = { viewModel.peek(booklet, snippet) }, modifier) {
+        Text("$pages · $edited", style = MaterialTheme.typography.bodySmall, color = p.muted)
+        // In search results, where it is (Phase 27).
+        if (folder != null) Text(stringResource(R.string.folder_in, folder), style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (snippet?.snippet != null) {
+            // Scratch matches say so: they are notes to self, not part of the booklet.
+            val quoted = "“${snippet.snippet.trim()}”"
+            Text(if (snippet.scratch) stringResource(R.string.search_scratch, quoted) else quoted, style = MaterialTheme.typography.bodySmall, color = p.primaryInk, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** A booklet's cover with its first page and title, in the library and in the Trash. [details] go under the title. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun CoverCard(
+    booklet: BookletSummary,
+    firstPage: Page?,
+    description: String,
+    waiting: String?,
+    onClick: () -> Unit,
+    onHold: () -> Unit,
+    modifier: Modifier = Modifier,
+    clickLabel: String? = null,
+    details: @Composable () -> Unit,
+) {
+    val p = Nib.palette
     val press = remember { MutableInteractionSource() }
     Box(modifier) {
         Column(
             Modifier
                 .pressScale(press)
                 .clip(RoundedCornerShape(18.dp))
-                .combinedClickable(interactionSource = press, indication = ripple(), onClick = { viewModel.openBooklet(booklet.id, snippet) }, onLongClick = { viewModel.peek(booklet, snippet) }, onLongClickLabel = stringResource(R.string.preview_hold))
+                .combinedClickable(interactionSource = press, indication = ripple(), onClickLabel = clickLabel, onClick = onClick, onLongClick = onHold, onLongClickLabel = stringResource(R.string.preview_hold))
                 .semantics { contentDescription = description }
                 .padding(4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -367,14 +394,7 @@ private fun BookletCard(booklet: BookletSummary, firstPage: Page?, snippet: Sear
             }
             Column(Modifier.padding(horizontal = 4.dp)) {
                 Text(booklet.title, style = MaterialTheme.typography.titleMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$pages · $edited", style = MaterialTheme.typography.bodySmall, color = p.muted)
-                // In search results, where it is (Phase 27).
-                if (folder != null) Text(stringResource(R.string.folder_in, folder), style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (snippet?.snippet != null) {
-                    // Scratch matches say so: they are notes to self, not part of the booklet.
-                    val quoted = "“${snippet.snippet.trim()}”"
-                    Text(if (snippet.scratch) stringResource(R.string.search_scratch, quoted) else quoted, style = MaterialTheme.typography.bodySmall, color = p.primaryInk, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                }
+                details()
             }
         }
     }
@@ -499,8 +519,8 @@ fun sheetName(sheet: Sheet): String = if (sheet.size == SheetSize.CUSTOM) {
 
 const val LIBRARY_TAG = "library"
 const val SEARCH_TAG = "library_search"
-private const val CARD_WIDTH = 200
-private const val COMPACT_CARD_WIDTH = 150
+internal const val CARD_WIDTH = 200
+internal const val COMPACT_CARD_WIDTH = 150
 
 /** At this width and more the header is one row: search beside the title. */
 private const val WIDE_HEADER = 960

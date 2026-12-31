@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +80,7 @@ import io.github.iamthebarrow.nibtexa.ink.TypedMath
 import io.github.iamthebarrow.nibtexa.ink.TypedRegionsView
 import io.github.iamthebarrow.nibtexa.ink.typedContent
 import io.github.iamthebarrow.nibtexa.ink.typedMaths
+import io.github.iamthebarrow.nibtexa.storage.BookletSummary
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
 import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
 import io.github.iamthebarrow.nibtexa.ui.theme.entrance
@@ -91,6 +93,36 @@ import kotlin.math.abs
  */
 @Composable
 fun BookletPreview(peek: BookletPeek, viewModel: NotebookViewModel, onAction: (BookletAction) -> Unit, onMove: (String) -> Unit) {
+    val booklet = peek.booklet
+    val open = { pageId: String? -> viewModel.dismissPeek(); viewModel.openBooklet(booklet.id, if (pageId == null) peek.hit else null, landOn = pageId) }
+    val act = { action: () -> Unit -> { viewModel.dismissPeek(); action() } }
+    SlideShow(peek, viewModel, stringResource(R.string.preview_held), onPage = { open(it) }) { m ->
+        Bubble(0, stringResource(R.string.preview_open), NibIcons.Reading, m, strong = true) { open(null) }
+        Bubble(1, stringResource(R.string.rename_booklet), NibIcons.Edit, m, onClick = act { onAction(BookletAction.Rename(booklet.id)) })
+        Bubble(2, stringResource(R.string.cover_colour), null, m, dot = Nib.palette.cover(booklet.cover), onClick = act { onAction(BookletAction.Cover(booklet.id)) })
+        Bubble(3, stringResource(R.string.duplicate), NibIcons.Copy, m, onClick = act { viewModel.duplicateBooklet(booklet.id) })
+        Bubble(4, stringResource(R.string.folder_move), NibIcons.Folder, m, onClick = act { onMove(booklet.id) })
+        Bubble(5, stringResource(R.string.export_more), NibIcons.Export, m, onClick = act { onAction(BookletAction.Export(booklet.id)) })
+        Bubble(6, stringResource(R.string.delete), NibIcons.Delete, m, danger = true, onClick = act { onAction(BookletAction.Delete(booklet.id)) })
+    }
+}
+
+/**
+ * A booklet in the Trash (Phase 45), to look through before it is restored or deleted for good. It can't be opened, so a tap on the page
+ * stops the slide show, or starts it again.
+ */
+@Composable
+fun TrashPreview(peek: BookletPeek, viewModel: NotebookViewModel, onDelete: (BookletSummary) -> Unit) {
+    val booklet = peek.booklet
+    SlideShow(peek, viewModel, stringResource(R.string.preview_held_trash), onPage = null) { m ->
+        Bubble(0, stringResource(R.string.trash_restore), NibIcons.Restore, m, strong = true) { viewModel.dismissPeek(); viewModel.restoreFromTrash(booklet.id) }
+        Bubble(1, stringResource(R.string.trash_delete_for_good), NibIcons.Delete, m, danger = true) { viewModel.dismissPeek(); onDelete(booklet) }
+    }
+}
+
+/** The pages of [peek] one after another, with [options] beside or below. Without [onPage], a tap on the page plays or pauses. */
+@Composable
+private fun SlideShow(peek: BookletPeek, viewModel: NotebookViewModel, held: String, onPage: ((String) -> Unit)?, options: @Composable (Modifier) -> Unit) {
     val booklet = peek.booklet
     val slide = peek.slide
     val several = peek.pageIds.size > 1
@@ -126,7 +158,7 @@ fun BookletPreview(peek: BookletPeek, viewModel: NotebookViewModel, onAction: (B
     }
 
     val close = viewModel::dismissPeek
-    val open = { pageId: String? -> close(); viewModel.openBooklet(booklet.id, if (pageId == null) peek.hit else null, landOn = pageId) }
+    val playOrPause = { turned = 0; playing = !playing }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val p = Nib.palette
         val grown = remember { Animatable(0f) }
@@ -140,8 +172,14 @@ fun BookletPreview(peek: BookletPeek, viewModel: NotebookViewModel, onAction: (B
             val beside = maxWidth > maxHeight
             val margin = if (minOf(maxWidth, maxHeight) < 480.dp) 16.dp else 32.dp
             val sheet = booklet.paper()
+            val tap: PageTap? = when {
+                onPage != null -> PageTap(null) { slide?.let { onPage(it.pageId) } }
+                several -> PageTap(stringResource(if (playing) R.string.preview_pause else R.string.preview_play), playOrPause)
+                else -> null
+            }
+            val label = slide?.let { stringResource(if (onPage != null) R.string.preview_page else R.string.page_position, it.index + 1, peek.pageIds.size) }.orEmpty()
             val pages = @Composable { m: Modifier ->
-                PreviewPage(slide, peek.pageIds.size, sheet, maths, turned, turn, onOpen = { open(it) }, m.graphicsLayer {
+                PreviewPage(slide, several, label, held, sheet, maths, turned, turn, tap, m.graphicsLayer {
                     val s = 0.8f + 0.2f * grown.value
                     scaleX = s
                     scaleY = s
@@ -152,20 +190,10 @@ fun BookletPreview(peek: BookletPeek, viewModel: NotebookViewModel, onAction: (B
                 Row(Modifier.heightIn(min = 48.dp).padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(booklet.title, style = MaterialTheme.typography.titleMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (peek.pageIds.isNotEmpty()) Text(stringResource(R.string.page_position, peek.index + 1, peek.pageIds.size), style = MaterialTheme.typography.bodyMedium, color = p.muted, maxLines = 1)
-                    if (several) IconButton(onClick = { turned = 0; playing = !playing }) {
+                    if (several) IconButton(onClick = playOrPause) {
                         Icon(if (playing) NibIcons.Pause else NibIcons.Play, contentDescription = stringResource(if (playing) R.string.preview_pause else R.string.preview_play), tint = p.primaryInk, modifier = Modifier.size(22.dp))
                     }
                 }
-            }
-            val options = @Composable { m: Modifier ->
-                val act = { action: () -> Unit -> { close(); action() } }
-                Bubble(0, stringResource(R.string.preview_open), NibIcons.Reading, m, strong = true) { open(null) }
-                Bubble(1, stringResource(R.string.rename_booklet), NibIcons.Edit, m, onClick = act { onAction(BookletAction.Rename(booklet.id)) })
-                Bubble(2, stringResource(R.string.cover_colour), null, m, dot = p.cover(booklet.cover), onClick = act { onAction(BookletAction.Cover(booklet.id)) })
-                Bubble(3, stringResource(R.string.duplicate), NibIcons.Copy, m, onClick = act { viewModel.duplicateBooklet(booklet.id) })
-                Bubble(4, stringResource(R.string.folder_move), NibIcons.Folder, m, onClick = act { onMove(booklet.id) })
-                Bubble(5, stringResource(R.string.export_more), NibIcons.Export, m, onClick = act { onAction(BookletAction.Export(booklet.id)) })
-                Bubble(6, stringResource(R.string.delete), NibIcons.Delete, m, danger = true, onClick = act { onAction(BookletAction.Delete(booklet.id)) })
             }
             if (beside) {
                 Row(Modifier.padding(margin), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(margin)) {
@@ -193,9 +221,12 @@ fun BookletPreview(peek: BookletPeek, viewModel: NotebookViewModel, onAction: (B
     }
 }
 
+/** What a tap on the page does; [label] says it to a screen reader. */
+private class PageTap(val label: String?, val action: () -> Unit)
+
 /** The page showing, in the sheet's shape, as large as there is room for. */
 @Composable
-private fun PreviewPage(slide: PeekSlide?, count: Int, sheet: Sheet, maths: Map<String, TypedMath>, turned: Int, onTurn: (Int) -> Unit, onOpen: (String) -> Unit, modifier: Modifier) {
+private fun PreviewPage(slide: PeekSlide?, several: Boolean, label: String, held: String, sheet: Sheet, maths: Map<String, TypedMath>, turned: Int, onTurn: (Int) -> Unit, tap: PageTap?, modifier: Modifier) {
     val p = Nib.palette
     val shape = RoundedCornerShape(10.dp)
     var dragged by remember { mutableFloatStateOf(0f) }
@@ -204,7 +235,6 @@ private fun PreviewPage(slide: PeekSlide?, count: Int, sheet: Sheet, maths: Map<
     // How many times the captured maths is halved, to be no more than about twice as large as it is drawn.
     val halvings = if (pixels == 0) 0 else generateSequence(TypedRegionsView.captureRatio(density, sheet.width, pixels)) { it / 2 }.takeWhile { it >= 1.9f }.count()
     val fitted = remember(maths, halvings) { maths.mapValues { (_, m) -> (0 until halvings).fold(m) { smaller, _ -> smaller.halved() } } }
-    val label = slide?.let { stringResource(R.string.preview_page, it.index + 1, count) }.orEmpty()
     val next = stringResource(R.string.preview_next)
     val previous = stringResource(R.string.preview_previous)
     AnimatedContent(
@@ -219,10 +249,11 @@ private fun PreviewPage(slide: PeekSlide?, count: Int, sheet: Sheet, maths: Map<
                     dragged += by
                 }
             }
-            .clickable(enabled = slide != null, role = Role.Button) { slide?.let { onOpen(it.pageId) } }
-            .semantics {
+            // With nothing to do, it still keeps the tap from closing the preview, as one beside the page does.
+            .then(if (tap != null) Modifier.clickable(enabled = slide != null, onClickLabel = tap.label, role = Role.Button, onClick = tap.action) else Modifier.pointerInput(Unit) { detectTapGestures {} })
+            .semantics(mergeDescendants = true) {
                 contentDescription = label
-                if (count > 1) customActions = listOf(CustomAccessibilityAction(next) { onTurn(1); true }, CustomAccessibilityAction(previous) { onTurn(-1); true })
+                if (several) customActions = listOf(CustomAccessibilityAction(next) { onTurn(1); true }, CustomAccessibilityAction(previous) { onTurn(-1); true })
             }
             .testTag(BOOKLET_PREVIEW_PAGE_TAG),
         // The old page stays under the new one, so the paper doesn't flicker between them.
@@ -237,7 +268,7 @@ private fun PreviewPage(slide: PeekSlide?, count: Int, sheet: Sheet, maths: Map<
             shown == null -> Box(Modifier.fillMaxSize().background(p.paper))
             shown.page != null -> PageThumbnail(shown.page, sheet, Modifier.fillMaxSize(), fitted)
             else -> Box(Modifier.fillMaxSize().background(p.paper).padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(if (shown.held) R.string.preview_held else R.string.preview_unreadable), style = MaterialTheme.typography.bodyLarge, color = p.muted, textAlign = TextAlign.Center)
+                Text(if (shown.held) held else stringResource(R.string.preview_unreadable), style = MaterialTheme.typography.bodyLarge, color = p.muted, textAlign = TextAlign.Center)
             }
         }
     }

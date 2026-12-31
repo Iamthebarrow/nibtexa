@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -159,23 +160,24 @@ class TrashAndBackupTest {
         composeRule.runOnUiThread { viewModel().openTrash() }
         waitFor { state().screen == Screen.TRASH }
         composeRule.onNodeWithTag(TRASH_TAG).assertIsDisplayed()
-        composeRule.onNodeWithText("Comes back").assertIsDisplayed()
+        composeRule.onNodeWithText("Comes back", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.trash_empty)).assertIsEnabled()
         screenshot("trash.png")
 
-        // A row's Restore button brings it back.
-        val keepRow = state().trash.indexOfFirst { it.id == keep }
-        composeRule.onAllNodes(androidx.compose.ui.test.hasText(string(R.string.trash_restore)))[keepRow].performClick()
+        // Restore, in its preview, brings it back.
+        preview("Comes back")
+        composeRule.onNodeWithText(string(R.string.trash_restore)).performClick()
         waitFor { state().library.singleOrNull()?.id == keep && state().trash.size == 2 }
 
         // Delete for good asks first; Cancel keeps it.
-        val goneRow = state().trash.indexOfFirst { it.id == gone }
-        composeRule.onAllNodes(androidx.compose.ui.test.hasText(string(R.string.trash_delete_for_good)))[goneRow].performClick()
+        preview("Goes for good")
+        composeRule.onNodeWithText(string(R.string.trash_delete_for_good)).performClick()
         composeRule.onNodeWithText(string(R.string.delete_booklet_title, "Goes for good")).assertIsDisplayed()
         screenshot("trash-delete.png")
         composeRule.onNodeWithText(string(R.string.cancel)).performClick()
         assertEquals(2, state().trash.size)
-        composeRule.onAllNodes(androidx.compose.ui.test.hasText(string(R.string.trash_delete_for_good)))[goneRow].performClick()
+        preview("Goes for good")
+        composeRule.onNodeWithText(string(R.string.trash_delete_for_good)).performClick()
         composeRule.onNodeWithText(string(R.string.delete)).performClick()
         waitFor { state().trash.singleOrNull()?.id == both }
         assertNull(runBlocking { services.freshRepository().loadBooklet(gone) })
@@ -193,6 +195,13 @@ class TrashAndBackupTest {
         composeRule.onNodeWithContentDescription(string(R.string.back_to_library)).performClick()
         waitFor { state().screen == Screen.LIBRARY }
         assertEquals(keep, state().library.single().id)
+    }
+
+    /** Taps a booklet's cover in the Trash. */
+    private fun preview(title: String) {
+        composeRule.onNode(hasContentDescription("$title,", substring = true)).performClick()
+        composeRule.onNodeWithTag(BOOKLET_PREVIEW_TAG).assertIsDisplayed()
+        waitFor { state().peek?.slide != null }
     }
 
     /** The dialog's button has the same text as the screen's, and comes last. */

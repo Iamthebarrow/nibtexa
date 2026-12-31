@@ -4,7 +4,7 @@ How NibTeXa works, and what it doesn't do yet.
 
 ## Starting out
 
-The first time the app opens, three short pages show what it does, and a fourth offers what is worth setting up: the handwriting language, math recognition, your author name and automatic backups. All of it is optional, and in Settings too. A sample booklet, **Welcome to NibTeXa**, has an equation, a graph and a diagram to try things on, and can be deleted like any other.
+The first time the app opens, three short pages show what it does. The next offers to download math recognition, which you can look around during, and the last has what else is worth setting up: the handwriting language, your author name and automatic backups. All of it is optional, and in Settings too. If you leave math recognition out, a card offers it once more the first time you write math. A sample booklet, **Welcome to NibTeXa**, has an equation, a graph and a diagram to try things on, and can be deleted like any other.
 
 Three tips follow, each shown once: in the library, when you first open a booklet, and when your writing has first been read. To see the introduction again, choose **Show the introduction** in Settings.
 
@@ -16,7 +16,7 @@ The two buttons beside **Your booklets** switch between those cards and a folder
 
 Press and hold a booklet, in either view or in search results, to see its pages enlarged. They turn by themselves, round and round; swipe to turn them yourself, which stops that. Tap a page to open the booklet there. The options, such as **Rename booklet…** and **Export…**, are beside the page, or below it when the screen is upright. If animations are turned off in Android's settings, pages turn only when you swipe or press play.
 
-Deleted booklets stay in the **Trash** for 30 days, unless you turn that off in the Trash.
+Deleted booklets stay in the **Trash** for 30 days, unless you turn that off in the Trash. Tap one there to look through its pages, then choose **Restore** or **Delete for good** beside the page, or below it when the screen is upright. A restored booklet goes back to its folder, or to the top level if that folder is gone.
 
 ## Pages
 

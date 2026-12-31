@@ -19,6 +19,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.graphics.pdf.PdfRenderer
 import androidx.core.graphics.createBitmap
@@ -180,6 +182,8 @@ data class NotebookUiState(
     val tips: Set<Tip> = emptySet(),
     /** Booklets in the Trash (Phase 21), most recently deleted first. */
     val trash: List<BookletSummary> = emptyList(),
+    /** Their first pages, while the Trash is open (Phase 45). */
+    val trashCovers: Map<String, Page> = emptyMap(),
     /** The Trash empties itself after 30 days. */
     val trashAutoEmpty: Boolean = true,
     /** A backup that passed its checks, waiting to be restored. */
@@ -242,6 +246,8 @@ data class NotebookUiState(
     val modelDownload: Int? = null,
     /** The model download is waiting for the user to agree to use mobile data. */
     val askModelMobile: Boolean = false,
+    /** Math was written with no model to read it: a card offers the download, once (Phase 46). */
+    val offerModel: Boolean = false,
     /** Where automatic backups go; null when they are off (Phase 33). */
     val autoBackupFolder: String? = null,
     /** When the last automatic backup was made, in milliseconds; 0 if none has been. */
@@ -348,6 +354,9 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     /** No automatic recognition while the math model or the language pack is missing. */
     @Volatile private var mathBlocked = false
     @Volatile private var textBlocked = false
+    /** Up here, as opening the app may start it again before the rest of the class is set up. */
+    private var modelDownload: Job? = null
+    private var connectionWait: ConnectivityManager.NetworkCallback? = null
     private val saves = Channel<SaveRequest>(Channel.UNLIMITED)
 
     private class SaveRequest(val version: Long, val bookletId: String, val position: Int, val page: Page)
@@ -400,6 +409,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             }
         }
         _state.update { it.copy(modelInstalled = modelIsOnDevice(), autoBackupFolder = prefs.getString(KEY_BACKUP_FOLDER, null), lastAutoBackup = prefs.getLong(KEY_LAST_AUTO_BACKUP, 0L)) }
+        if (prefs.getBoolean(KEY_MODEL_WANTED, false)) resumeModelDownload()
         if (services.prepareRecognition) {
             prepareMathModel()
             checkOnNotes()
@@ -541,7 +551,10 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         guard.settle()
     }
 
-    override fun onCleared() = settled()
+    override fun onCleared() {
+        settled()
+        stopWaitingForConnection()
+    }
 
     private fun sayCrashed(what: CrashGuard.Opening) {
         val id = what.bookletId
@@ -1336,9 +1349,9 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     /**
      * Queues the page's automatic math and text regions that have no current result, in
      * reading order. A failure is not retried unless the ink changed, or [retryFailedText] (the
-     * language pack has just been downloaded).
+     * language pack has just been downloaded) or [retryFailedMath] (the model has).
      */
-    private fun queueRecognition(pageId: String, retryFailedText: Boolean = false) {
+    private fun queueRecognition(pageId: String, retryFailedText: Boolean = false, retryFailedMath: Boolean = false) {
         val page = editors[pageId]?.page ?: return
         // While the pen is still busy on this page, the pending grouping queues it instead.
         val settling = grouping?.isActive == true && pageId == currentPageId
@@ -1348,7 +1361,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
                 val entry = pageId to region.id
                 if (entry in queue || activeRequest?.let { it.first == pageId && it.second.regionId == region.id } == true) continue
                 if (if (region.role == RegionRole.MATH) mathBlocked else textBlocked) continue
-                val retry = retryFailedText && region.status == RecognitionStatus.FAILED && region.role != RegionRole.MATH
+                val retry = region.status == RecognitionStatus.FAILED && if (region.role == RegionRole.MATH) retryFailedMath else retryFailedText
                 if (region.auto && (needsRecognition(page, region) || retry) && page.membersOf(region).isNotEmpty()) queue += entry
             }
         }
@@ -1476,7 +1489,9 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
                 // Say what to do, not which files are missing where (Phase 10, user feedback).
                 mathBlocked = true
                 dropQueued { it == RegionRole.MATH }
-                Result.failure(RecognitionException(text(R.string.model_not_loaded), e))
+                val coming = modelDownload?.isActive == true
+                if (!coming && !_state.value.modelInstalled && !prefs.getBoolean(KEY_MODEL_OFFERED, false)) _state.update { it.copy(offerModel = true) }
+                Result.failure(RecognitionException(text(if (coming) R.string.model_waiting else R.string.model_not_loaded), e))
             } catch (e: LanguagePackMissingException) {
                 textBlocked = true
                 dropQueued { it != RegionRole.MATH }
@@ -1531,7 +1546,9 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         )
         if (outcome.isSuccess) if (role == RegionRole.MATH) mathBlocked = false else textBlocked = false
         // A discarded automatic result is expected (the user kept writing); it is queued again.
-        val message = outcome.exceptionOrNull()?.message ?: if (!applied && !activeIsAuto) text(R.string.result_discarded) else null
+        // The card that offers the model says it instead.
+        val offered = _state.value.offerModel && outcome.exceptionOrNull()?.cause is ModelNotInstalledException
+        val message = outcome.exceptionOrNull()?.message?.takeIf { !offered } ?: if (!applied && !activeIsAuto) text(R.string.result_discarded) else null
         _state.update { it.copy(recognizingRegionId = null, message = message ?: if (activeIsAuto) it.message else null) }
         // The result is saved with its page, which may not be the one on screen.
         editor?.let { save(pageId, it.page) }
@@ -1837,7 +1854,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     fun peek(booklet: BookletSummary, hit: SearchHit? = null) {
         peeking?.cancel()
         nextSlide = null
-        tipSeen(Tip.HOLD)
+        if (booklet.deletedAt == null) tipSeen(Tip.HOLD)
         _state.update { it.copy(peek = BookletPeek(booklet, hit)) }
         peeking = viewModelScope.launch {
             val ids = try {
@@ -2108,9 +2125,31 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun openTrash() = _state.update { it.copy(screen = Screen.TRASH) }
+    private var loadingTrash: Job? = null
 
-    fun closeTrash() = _state.update { it.copy(screen = Screen.LIBRARY) }
+    /** Shows the Trash. The pictures of first pages follow, as they are read only when somebody looks (Phase 45). */
+    fun openTrash() {
+        _state.update { it.copy(screen = Screen.TRASH) }
+        loadingTrash?.cancel()
+        loadingTrash = viewModelScope.launch {
+            val covers = withContext(Dispatchers.IO) {
+                if (guard.plainCovers) emptyMap() else services.repository.trash().mapNotNull { b -> thumbnail(b.id)?.let { b.id to it } }.toMap()
+            }
+            if (covers.isEmpty()) return@launch
+            // As in the library: pictures that crash the app aren't drawn again until the user asks.
+            guarded(CrashGuard.Opening(null, null))
+            _state.update { it.copy(trashCovers = covers) }
+        }
+    }
+
+    fun closeTrash() {
+        loadingTrash?.cancel()
+        if (_state.value.peek != null) dismissPeek()
+        // The library may have the picture of a booklet that was just restored, not drawn yet.
+        val s = _state.value
+        if (!s.libraryTree && s.thumbnails.isNotEmpty()) guarded(CrashGuard.Opening(null, null)) else settled()
+        _state.update { it.copy(screen = Screen.LIBRARY, trashCovers = emptyMap()) }
+    }
 
     /** Whether the Trash empties itself after [TRASH_DAYS] days. Remembered across restarts. */
     fun setTrashAutoEmpty(enabled: Boolean) {
@@ -2519,6 +2558,7 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
                     if (result is ModelImporter.Result.Imported) {
                         services.recognizerSource.invalidate()
                         mathBlocked = false
+                        _state.update { it.copy(modelInstalled = true, offerModel = false) }
                     }
                     when (result) {
                         is ModelImporter.Result.Imported -> text(R.string.model_import_done, result.bytes / (1024 * 1024))
@@ -2540,8 +2580,6 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
     // ---- Downloading the model (Phase 33) ------------------------------------------------------
 
-    private var modelDownload: Job? = null
-
     private fun roomToKeepModelLoaded(): Boolean {
         val decoder = File(getApplication<NibTeXaApplication>().modelDirectory(), OnnxTexTellerModel.DECODER)
         return decoder.length() < FULL_MODEL_BYTES || tabletMemory() >= LOAD_FULL_MODEL_MEMORY
@@ -2556,12 +2594,56 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
     /** This tablet's memory in GB if the math model would be heavy for it, as the download warns (Phase 34); null if it has plenty. */
     fun tightMemoryForModel(): Float? = tabletMemory().takeIf { it < LOAD_FULL_MODEL_MEMORY }?.let { it / (1024f * 1024f * 1024f) }
 
-    private fun modelIsOnDevice(): Boolean {
-        val dir = getApplication<NibTeXaApplication>().modelDirectory()
-        return services.bundledModel?.available == true || OnnxTexTellerModel.REQUIRED_FILES.all { File(dir, it).isFile }
+    private fun modelIsOnDevice(): Boolean = getApplication<NibTeXaApplication>().mathModel.installed
+
+    /** The app was closed, or lost its connection, during a download the user asked for: it goes on (Phase 46). */
+    private fun resumeModelDownload() {
+        if (_state.value.modelInstalled) {
+            prefs.edit().remove(KEY_MODEL_WANTED).apply()
+            return
+        }
+        if (connected()) downloadModel() else resumeWhenConnected()
     }
 
-    /** Fetches the math model from its authors. The user has seen where it comes from and on what terms. On mobile data it asks first. */
+    private fun connected(): Boolean {
+        val connectivity = getApplication<Application>().getSystemService(ConnectivityManager::class.java) ?: return false
+        return connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
+
+    /** Wi-Fi is often back only a few seconds after a tablet wakes up, so this waits for it as long as the app is open. */
+    private fun resumeWhenConnected() {
+        val connectivity = getApplication<Application>().getSystemService(ConnectivityManager::class.java) ?: return
+        stopWaitingForConnection()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                viewModelScope.launch {
+                    // It can be called again before it is unregistered.
+                    if (connectionWait == null) return@launch
+                    stopWaitingForConnection()
+                    if (prefs.getBoolean(KEY_MODEL_WANTED, false)) downloadModel()
+                }
+            }
+        }
+        connectionWait = callback
+        connectivity.registerDefaultNetworkCallback(callback)
+    }
+
+    private fun stopWaitingForConnection() {
+        connectionWait?.let { getApplication<Application>().getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) }
+        connectionWait = null
+    }
+
+    /** The card that offers the model was answered, so it doesn't come back. */
+    fun modelOfferSeen() {
+        prefs.edit().putBoolean(KEY_MODEL_OFFERED, true).apply()
+        _state.update { it.copy(offerModel = false) }
+    }
+
+    /**
+     * Fetches the math model from its authors. The user has seen where it comes from and on what terms. On mobile data it asks first.
+     * It is remembered as wanted until it is here, or the user stops it, or trying again by itself wouldn't help.
+     */
     fun downloadModel(allowMobileData: Boolean = false) {
         if (modelDownload?.isActive == true) return
         if (recognition?.isActive == true) {
@@ -2572,13 +2654,18 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
             _state.update { it.copy(askModelMobile = true) }
             return
         }
-        val app = getApplication<NibTeXaApplication>()
+        stopWaitingForConnection()
+        val model = getApplication<NibTeXaApplication>().mathModel
+        prefs.edit().putBoolean(KEY_MODEL_WANTED, true).apply()
+        modelOfferSeen()
+        // Math written meanwhile waits for the model instead of failing.
+        mathBlocked = true
         _state.update { it.copy(askModelMobile = false, modelDownload = 0, message = null) }
         modelDownload = viewModelScope.launch {
             val message = try {
                 withContext(Dispatchers.IO) {
                     var shown = -1
-                    val result = ModelDownloader(app.modelDirectory()).download(
+                    val result = model.download(
                         progress = { done, total ->
                             val percent = (done * 100 / total).toInt()
                             if (percent != shown) {
@@ -2588,9 +2675,9 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
                         },
                         canceled = { !isActive },
                     )
+                    if (result !is ModelDownloader.Result.Canceled) prefs.edit().remove(KEY_MODEL_WANTED).apply()
                     if (result is ModelDownloader.Result.Done) {
                         services.recognizerSource.invalidate()
-                        mathBlocked = false
                         _state.update { it.copy(modelInstalled = true) }
                     }
                     when (result) {
@@ -2607,15 +2694,24 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
                 Log.w(TAG, "The model download failed", e)
                 text(R.string.model_download_failed)
             }
+            mathBlocked = false
             _state.update { it.copy(modelDownload = null, message = message) }
+            if (_state.value.modelInstalled) pageIds.toList().forEach { queueRecognition(it, retryFailedMath = true) }
+            // Last, as this job has to be over before another can start.
+            if (isActive && prefs.getBoolean(KEY_MODEL_WANTED, false) && !connected()) resumeWhenConnected()
         }
     }
 
     fun stopModelDownload() {
+        stopWaitingForConnection()
+        prefs.edit().remove(KEY_MODEL_WANTED).apply()
         modelDownload?.cancel()
     }
 
-    fun cancelModelMobile() = _state.update { it.copy(askModelMobile = false) }
+    fun cancelModelMobile() {
+        prefs.edit().remove(KEY_MODEL_WANTED).apply()
+        _state.update { it.copy(askModelMobile = false) }
+    }
 
     // ---- Keeping notes safe (Phase 33) --------------------------------------------------------
 
@@ -2801,6 +2897,8 @@ class NotebookViewModel(application: Application) : AndroidViewModel(application
 
         /** A stroke this near a diagram, in page units (about an inch), is part of it. */
         private const val DIAGRAM_JOIN = 150f
+        private const val KEY_MODEL_WANTED = "model_wanted"
+        private const val KEY_MODEL_OFFERED = "model_offered"
         private const val KEY_LIBRARY_TREE = "library_tree"
         private const val KEY_INTRODUCED = "introduced"
         private const val KEY_TIPS = "tips_left"

@@ -50,5 +50,7 @@ NibTeXa was built in numbered phases. Code comments such as "Phase 26" refer to 
 | 42 | 2026-12-30 | An introduction for new users: three pictures, what can be set up, a sample booklet, and three tips |
 | 43 | 2026-12-30 | A new page has the paper of the page before it, or the one set for the booklet in Cover page and layout |
 | 44 | 2026-12-30 | Save to GitHub: sign in with a code, choose a repository and folder, and save as PDF, LaTeX or Markdown with one button from then on. It replaces Git sync, with its URL and token |
+| 45 | 2026-12-31 | The Trash shows booklets as covers. A tap shows their pages as a slide show, with Restore and Delete for good beside or below |
+| 46 | 2026-12-31 | The introduction offers math recognition on a page of its own. It downloads while you look around, goes on by itself after the app was closed, and then reads what you wrote meanwhile |
 
 Migrations keep notes from every earlier database schema readable (`storage/NotebookDatabase.kt`), and the backup reader keeps every earlier format version (`core/export/Backup.kt`).

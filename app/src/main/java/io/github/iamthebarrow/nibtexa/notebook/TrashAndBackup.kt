@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,8 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -25,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -46,15 +46,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.iamthebarrow.nibtexa.R
+import io.github.iamthebarrow.nibtexa.core.model.notebook.Page
 import io.github.iamthebarrow.nibtexa.storage.BookletSummary
 import io.github.iamthebarrow.nibtexa.ui.theme.IconTile
 import io.github.iamthebarrow.nibtexa.ui.theme.Nib
 import io.github.iamthebarrow.nibtexa.ui.theme.NibIcons
 import io.github.iamthebarrow.nibtexa.ui.theme.NibRow
+import io.github.iamthebarrow.nibtexa.ui.theme.entrance
 
 /**
  * The Trash (Phase 21): booklets deleted from the library, until they are restored, deleted for good,
- * or have been here for [NotebookViewModel.TRASH_DAYS] days.
+ * or have been here for [NotebookViewModel.TRASH_DAYS] days. They are covers as in the library, and a tap or a press and hold shows
+ * their pages with the two options ([TrashPreview], Phase 45).
  */
 @Composable
 fun TrashScreen(state: NotebookUiState, viewModel: NotebookViewModel, modifier: Modifier = Modifier) {
@@ -87,16 +90,26 @@ fun TrashScreen(state: NotebookUiState, viewModel: NotebookViewModel, modifier: 
                 }
             }
         } else {
-            LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(state.trash, key = { it.id }) { booklet ->
-                    TrashRow(booklet, state.trashAutoEmpty, onRestore = { viewModel.restoreFromTrash(booklet.id) }, onDelete = { deleting = booklet })
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // As in the library.
+                val compact = maxWidth < COMPACT.dp
+                val gutter = if (compact) 16.dp else 32.dp
+                val gap = if (compact) 16.dp else 28.dp
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(if (compact) COMPACT_CARD_WIDTH.dp else CARD_WIDTH.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = gutter, end = gutter, top = 4.dp, bottom = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    itemsIndexed(state.trash, key = { _, b -> b.id }) { index, booklet ->
+                        TrashCard(booklet, state.trashCovers[booklet.id], state.trashAutoEmpty, onPreview = { viewModel.peek(booklet) }, Modifier.animateItem().entrance(index))
+                    }
                 }
             }
         }
     }
+    state.peek?.let { TrashPreview(it, viewModel, onDelete = { booklet -> deleting = booklet }) }
     deleting?.let { booklet ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -118,48 +131,16 @@ fun TrashScreen(state: NotebookUiState, viewModel: NotebookViewModel, modifier: 
 }
 
 @Composable
-private fun TrashRow(booklet: BookletSummary, autoEmpty: Boolean, onRestore: () -> Unit, onDelete: () -> Unit) {
-    val p = Nib.palette
+private fun TrashCard(booklet: BookletSummary, firstPage: Page?, autoEmpty: Boolean, onPreview: () -> Unit, modifier: Modifier) {
     val days = ((System.currentTimeMillis() - (booklet.deletedAt ?: 0L)) / NotebookViewModel.MILLIS_PER_DAY).toInt().coerceAtLeast(0)
     val deleted = if (days == 0) stringResource(R.string.trash_deleted_today) else pluralStringResource(R.plurals.trash_deleted_days, days, days)
     val left = (NotebookViewModel.TRASH_DAYS.toInt() - days).coerceAtLeast(0)
-    Surface(shape = RoundedCornerShape(14.dp), color = p.card, modifier = Modifier.fillMaxWidth()) {
-        val detail = deleted + if (autoEmpty) " · " + pluralStringResource(R.plurals.trash_days_left, left, left) else ""
-        val about: @Composable (Modifier) -> Unit = { modifier ->
-            Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconTile(NibIcons.Reading, tint = p.ink, background = p.cover(booklet.cover))
-                Column {
-                    Text(booklet.title, style = MaterialTheme.typography.titleMedium, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detail, style = MaterialTheme.typography.bodySmall, color = p.muted)
-                }
-            }
-        }
-        val actions: @Composable () -> Unit = {
-            TrashAction(NibIcons.Restore, stringResource(R.string.trash_restore), MaterialTheme.colorScheme.primary, onRestore)
-            TrashAction(NibIcons.Delete, stringResource(R.string.trash_delete_for_good), p.error, onDelete)
-        }
-        // On a phone the two actions go under the title, which would have no room beside them.
-        BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            if (maxWidth < 520.dp) {
-                Column {
-                    about(Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    about(Modifier.weight(1f))
-                    actions()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TrashAction(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-        Text(label, color = color, modifier = Modifier.padding(start = 8.dp))
+    val lines = listOfNotNull(deleted, if (autoEmpty) pluralStringResource(R.plurals.trash_days_left, left, left) else null)
+    CoverCard(
+        booklet, firstPage, (listOf(booklet.title) + lines).joinToString(), waiting = null,
+        onClick = onPreview, onHold = onPreview, modifier, clickLabel = stringResource(R.string.preview_hold),
+    ) {
+        lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Nib.palette.muted) }
     }
 }
 

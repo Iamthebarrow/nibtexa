@@ -182,15 +182,6 @@ internal fun ModelRow(state: NotebookUiState, viewModel: NotebookViewModel) {
             onDismiss = { modelTerms = false },
         )
     }
-    if (state.askModelMobile) {
-        AlertDialog(
-            onDismissRequest = viewModel::cancelModelMobile,
-            title = { Text(stringResource(R.string.model_download)) },
-            text = { Text(stringResource(R.string.model_download_mobile)) },
-            confirmButton = { TextButton(onClick = { viewModel.downloadModel(allowMobileData = true) }) { Text(stringResource(R.string.model_download_go)) } },
-            dismissButton = { TextButton(onClick = viewModel::cancelModelMobile) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
     val downloading = state.modelDownload
     when {
         downloading != null -> SettingRow(NibIcons.MathPen, stringResource(R.string.model_download_running, downloading), stringResource(R.string.model_download_stop)) { viewModel.stopModelDownload() }

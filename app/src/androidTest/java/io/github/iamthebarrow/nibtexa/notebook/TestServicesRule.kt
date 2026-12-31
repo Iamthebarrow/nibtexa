@@ -10,6 +10,8 @@ import io.github.iamthebarrow.nibtexa.core.recognition.MathRecognizer
 import io.github.iamthebarrow.nibtexa.core.recognition.TextContext
 import io.github.iamthebarrow.nibtexa.core.recognition.TextRecognizer
 import io.github.iamthebarrow.nibtexa.recognition.HandwritingPack
+import io.github.iamthebarrow.nibtexa.recognition.MathModel
+import io.github.iamthebarrow.nibtexa.recognition.ModelDownloader
 import io.github.iamthebarrow.nibtexa.recognition.RecognizerSource
 import io.github.iamthebarrow.nibtexa.recognition.TextRecognizerSource
 import io.github.iamthebarrow.nibtexa.storage.NotebookDatabase
@@ -109,6 +111,26 @@ class TestServicesRule(
 
     val pack = FakePack()
 
+    /** Stands in for the math model: here already unless a test says otherwise. A download waits at 40% for [finish]. */
+    class FakeModel : MathModel {
+        @Volatile override var installed = true
+        @Volatile var downloads = 0
+        @Volatile var finish: ModelDownloader.Result? = null
+        @Volatile var fail = false
+        override fun download(progress: (Long, Long) -> Unit, canceled: () -> Boolean): ModelDownloader.Result {
+            downloads++
+            progress(40, 100)
+            while (true) {
+                if (canceled()) return ModelDownloader.Result.Canceled
+                if (fail) throw java.io.IOException("no connection")
+                finish?.let { if (it is ModelDownloader.Result.Done) installed = true; return it }
+                Thread.sleep(20)
+            }
+        }
+    }
+
+    val model = FakeModel()
+
     private val prefs = app.getSharedPreferences("notebook", android.content.Context.MODE_PRIVATE)
 
     /** The user's own pen-bar and finger-drawing settings, put back after the test (the app may be the user's install). */
@@ -125,6 +147,7 @@ class TestServicesRule(
     private var introduced: Boolean? = null
     private var handwritingWanted: Boolean? = null
     private var tips: Set<String>? = null
+    private var modelAnswers: Map<String, Boolean> = emptyMap()
     private var backupReminded: Long? = null
 
     override fun before() {
@@ -151,6 +174,8 @@ class TestServicesRule(
         tips = prefs.getStringSet(TIPS, null)?.toSet()
         backupReminded = if (prefs.contains(BACKUP_REMINDED)) prefs.getLong(BACKUP_REMINDED, 0L) else null
         prefs.edit().remove(INTRODUCED).remove(HANDWRITING_WANTED).remove(TIPS).commit()
+        modelAnswers = MODEL_ANSWERS.filter(prefs::contains).associateWith { prefs.getBoolean(it, false) }
+        prefs.edit().apply { MODEL_ANSWERS.forEach { remove(it) } }.commit()
         penKinds = prefs.all.filterKeys { it.startsWith(PEN_KIND) }.mapValues { it.value.toString() }
         prefs.edit().apply { penKinds.keys.forEach { remove(it) } }.commit()
         prefs.edit().putBoolean("auto_regions", autoRegions).putBoolean(PEN_BAR_HIDDEN, false).remove(PEN_DOCK).commit()
@@ -160,7 +185,7 @@ class TestServicesRule(
     /** Fresh services over the same files: what a new process would see. */
     fun install() {
         database = NotebookDatabase.open(app, dbName)
-        app.replaceServices(NibTeXaApplication.Services(database, NotebookRepository(database.dao()), source, textSource, pack, startInLibrary, pictures = pictures, crashGuard = crashGuard(), introduce = introduce))
+        app.replaceServices(NibTeXaApplication.Services(database, NotebookRepository(database.dao()), source, textSource, pack, startInLibrary, pictures = pictures, crashGuard = crashGuard(), introduce = introduce, mathModel = model))
     }
 
     /** A repository with no in-memory state, reading what is on disk. */
@@ -182,6 +207,7 @@ class TestServicesRule(
             handwritingWanted?.let { putBoolean(HANDWRITING_WANTED, it) } ?: remove(HANDWRITING_WANTED)
             backupReminded?.let { putLong(BACKUP_REMINDED, it) } ?: remove(BACKUP_REMINDED)
             putStringSet(TIPS, tips)
+            MODEL_ANSWERS.forEach { key -> modelAnswers[key]?.let { putBoolean(key, it) } ?: remove(key) }
             putString(PEN_BUTTON_MAIN, penButtons.first)
             putString(PEN_BUTTON_SECOND, penButtons.second)
             putString(ERASER_MODE, eraser.first)
@@ -209,6 +235,7 @@ class TestServicesRule(
         const val INTRODUCED = "introduced"
         const val HANDWRITING_WANTED = "handwriting_wanted"
         const val TIPS = "tips_left"
+        val MODEL_ANSWERS = listOf("model_wanted", "model_offered")
         const val BACKUP_REMINDED = "backup_reminded"
     }
 }

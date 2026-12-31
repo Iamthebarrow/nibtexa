@@ -7,6 +7,21 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+/** The math model on this device, and fetching it (Phase 46). Tests stand in for it, so none of them downloads anything. */
+interface MathModel {
+    /** It is here, or comes with this build. */
+    val installed: Boolean
+
+    /** @see ModelDownloader.download */
+    fun download(progress: (done: Long, total: Long) -> Unit, canceled: () -> Boolean): ModelDownloader.Result
+}
+
+class DeviceMathModel(private val folder: File, private val bundled: BundledModel?) : MathModel {
+    override val installed get() = bundled?.available == true || OnnxTexTellerModel.REQUIRED_FILES.all { File(folder, it).isFile }
+
+    override fun download(progress: (Long, Long) -> Unit, canceled: () -> Boolean) = ModelDownloader(folder).download(progress, canceled)
+}
+
 /**
  * Fetches the math recognition model from its authors when the user asks (Phase 33, ADR-0003). This project doesn't host or ship it: the
  * device gets it straight from upstream, at a pinned commit, and each file is checked against its known SHA-256 before it is used. An

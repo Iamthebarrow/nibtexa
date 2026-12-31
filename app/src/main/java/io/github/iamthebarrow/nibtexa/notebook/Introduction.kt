@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -116,7 +117,7 @@ internal fun tipNow(state: NotebookUiState): Tip? = when {
     else -> null
 }?.takeIf { it in state.tips }
 
-/** What the app does in three pictures, then what can be set up (Phase 42). Every part of it can be skipped. */
+/** What the app does in three pictures, the math model (Phase 46), then what can be set up (Phase 42). Every part of it can be skipped. */
 @Composable
 fun IntroductionScreen(state: NotebookUiState, viewModel: NotebookViewModel) {
     val p = Nib.palette
@@ -124,6 +125,11 @@ fun IntroductionScreen(state: NotebookUiState, viewModel: NotebookViewModel) {
     val pager = rememberPagerState { PAGES }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == PAGES - 1
+    val offering = pager.currentPage == MATH_PAGE && !state.modelInstalled && state.modelDownload == null
+    var modelTerms by rememberSaveable { mutableStateOf(false) }
+    if (modelTerms) {
+        ModelTermsDialog(viewModel.tightMemoryForModel(), onDownload = { modelTerms = false; viewModel.downloadModel() }, onDismiss = { modelTerms = false })
+    }
     // A first run gets the sample booklet, also if it is skipped. Someone who asks to see this again has to ask for that too.
     var sample by rememberSaveable { mutableStateOf(!again) }
     var handwriting by rememberSaveable { mutableStateOf(true) }
@@ -139,18 +145,20 @@ fun IntroductionScreen(state: NotebookUiState, viewModel: NotebookViewModel) {
             val shown = pager.settledPage == page
             when (page) {
                 0 -> StoryPage(R.string.intro_write_title, R.string.intro_write) { WritePicture(shown) }
-                1 -> StoryPage(R.string.intro_check_title, R.string.intro_check) { CheckPicture(shown) }
+                1 -> StoryPage(R.string.intro_check_title, R.string.intro_check) { CheckPicture(shown, latex = false) }
                 2 -> StoryPage(R.string.intro_export_title, R.string.intro_export) { ExportPicture() }
+                MATH_PAGE -> StoryPage(R.string.intro_model_title, R.string.intro_model, below = { ModelState(state) }) { CheckPicture(shown, latex = true) }
                 else -> SetUpPage(state, viewModel, handwriting, { handwriting = it }, sample, { sample = it })
             }
         }
         Row(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             PageDots(pager.currentPage, Modifier.weight(1f))
+            if (offering) TextButton(onClick = { turn(MATH_PAGE + 1) }, modifier = Modifier.padding(end = 8.dp)) { Text(stringResource(R.string.not_now)) }
             Button(
-                onClick = { if (last) viewModel.endIntroduction(handwriting, sample, setUp = true) else turn(pager.currentPage + 1) },
+                onClick = { if (offering) modelTerms = true else if (last) viewModel.endIntroduction(handwriting, sample, setUp = true) else turn(pager.currentPage + 1) },
                 colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = p.onAccent),
                 modifier = Modifier.height(48.dp),
-            ) { Text(stringResource(if (last) R.string.intro_start else R.string.intro_next)) }
+            ) { Text(stringResource(if (offering) R.string.model_download_go else if (last) R.string.intro_start else R.string.intro_next)) }
         }
     }
 }
@@ -167,15 +175,35 @@ private fun PageDots(current: Int, modifier: Modifier) {
     }
 }
 
-/** A picture and a line about it: one above the other, or side by side on a screen too low for that. */
+/** On the math page: how the download is going, or that the model is here. */
 @Composable
-private fun StoryPage(title: Int, text: Int, picture: @Composable () -> Unit) {
+private fun ModelState(state: NotebookUiState) {
+    val p = Nib.palette
+    val percent = state.modelDownload
+    if (percent != null) {
+        Column(Modifier.widthIn(max = 460.dp).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.model_download_running, percent), style = MaterialTheme.typography.titleSmall, color = p.ink)
+            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth(), color = p.primary, trackColor = p.line)
+            Text(stringResource(R.string.intro_model_going), style = MaterialTheme.typography.bodyMedium, color = p.muted)
+        }
+    } else if (state.modelInstalled) {
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(NibIcons.Check, contentDescription = null, tint = p.drawing, modifier = Modifier.size(24.dp))
+            Text(stringResource(R.string.model_download_installed), style = MaterialTheme.typography.titleSmall, color = p.ink)
+        }
+    }
+}
+
+/** A picture and a line about it: one above the other, or side by side on a screen too low for that. [below] goes under the line. */
+@Composable
+private fun StoryPage(title: Int, text: Int, below: @Composable () -> Unit = {}, picture: @Composable () -> Unit) {
     val p = Nib.palette
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
         val low = maxHeight < LOW.dp
         val words = @Composable { align: TextAlign ->
             Text(stringResource(title), style = MaterialTheme.typography.headlineMedium, color = p.ink, textAlign = align, modifier = Modifier.semantics { heading() })
             Text(stringResource(text), style = MaterialTheme.typography.bodyLarge, color = p.muted, textAlign = align, modifier = Modifier.widthIn(max = 460.dp))
+            below()
         }
         // The picture says what the words do, so screen readers get the words only.
         // On a tablet everything in it is drawn larger, by its density.
@@ -223,9 +251,9 @@ private fun WritePicture(shown: Boolean) {
     }
 }
 
-/** The ink, and the equation it is read as. */
+/** The ink, and the equation it is read as, or with [latex] what that is in LaTeX. */
 @Composable
-private fun CheckPicture(shown: Boolean) {
+private fun CheckPicture(shown: Boolean, latex: Boolean) {
     val p = Nib.palette
     val shape = RoundedCornerShape(20.dp)
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -238,7 +266,7 @@ private fun CheckPicture(shown: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Text(
+            if (latex) Text("y = x^2", fontFamily = FontFamily.Monospace, fontSize = 26.sp, color = p.math) else Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append("y") }
                     append(" = ")
@@ -327,7 +355,6 @@ private fun SetUpPage(
                 } else {
                     SettingSwitch(NibIcons.TextPen, stringResource(R.string.handwriting_ready_title), handwriting, onHandwriting, stringResource(R.string.intro_handwriting, HANDWRITING_PACK_SIZE_MB))
                 }
-                ModelRow(state, viewModel)
             }
             NibGroup(stringResource(R.string.settings_you)) {
                 AuthorRow(state, viewModel)
@@ -359,6 +386,57 @@ fun TipCard(tip: Tip, onDone: () -> Unit, modifier: Modifier = Modifier) {
             }
             TextButton(onClick = onDone) { Text(stringResource(R.string.tip_done)) }
         }
+    }
+}
+
+/** Not over the results, where the same is said beside the writing. */
+internal fun modelOfferShown(state: NotebookUiState): Boolean =
+    state.offerModel && state.introduction == Introduction.NONE && state.screen == Screen.BOOKLET && !state.readingMode && !state.resultsOpen
+
+/** Offers the math model the first time math is written without it (Phase 46), whether the introduction was skipped or said not now. */
+@Composable
+fun ModelOfferCard(viewModel: NotebookViewModel) {
+    val p = Nib.palette
+    var terms by rememberSaveable { mutableStateOf(false) }
+    if (terms) ModelTermsDialog(viewModel.tightMemoryForModel(), onDownload = { terms = false; viewModel.downloadModel() }, onDismiss = { terms = false })
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = p.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, p.line),
+        shadowElevation = 8.dp,
+        modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag(MODEL_OFFER_TAG),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(NibIcons.MathPen, size = 44.dp)
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(stringResource(R.string.model_offer_title), style = MaterialTheme.typography.titleSmall, color = p.ink)
+                    Text(stringResource(R.string.model_offer), style = MaterialTheme.typography.bodyMedium, color = p.muted)
+                }
+            }
+            Row(Modifier.align(Alignment.End)) {
+                TextButton(onClick = viewModel::modelOfferSeen) { Text(stringResource(R.string.not_now)) }
+                TextButton(onClick = { terms = true }) { Text(stringResource(R.string.model_download_go)) }
+            }
+        }
+    }
+}
+
+/** How far the math model has come, over the library (Phase 46). */
+@Composable
+internal fun ModelProgress(percent: Int, onStop: () -> Unit) {
+    val p = Nib.palette
+    Row(
+        Modifier.fillMaxWidth().background(p.primarySoft).padding(start = 32.dp, end = 20.dp, top = 4.dp, bottom = 4.dp).testTag(MODEL_PROGRESS_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(NibIcons.MathPen, contentDescription = null, tint = p.primaryInk, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.model_download_running, percent), style = MaterialTheme.typography.bodyMedium, color = p.ink)
+            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth(), color = p.primary, trackColor = p.line)
+        }
+        TextButton(onClick = onStop) { Text(stringResource(R.string.model_stop)) }
     }
 }
 
@@ -424,7 +502,12 @@ internal fun sampleBooklet(text: (Int) -> String): List<Page> {
 const val INTRODUCTION_TAG = "introduction"
 const val SET_UP_TAG = "set_up"
 const val TIP_TAG = "tip"
-private const val PAGES = 4
+const val MODEL_OFFER_TAG = "model_offer"
+const val MODEL_PROGRESS_TAG = "model_progress"
+private const val PAGES = 5
+
+/** The page that offers the math model (Phase 46). */
+private const val MATH_PAGE = 3
 
 /** Below this many dp, a page's words go beside its picture. */
 private const val LOW = 400

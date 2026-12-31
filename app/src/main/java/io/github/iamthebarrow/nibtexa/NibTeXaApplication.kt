@@ -10,7 +10,9 @@ import io.github.iamthebarrow.nibtexa.github.PlaceStore
 import io.github.iamthebarrow.nibtexa.github.SealedTokenBox
 import io.github.iamthebarrow.nibtexa.github.TokenStore
 import io.github.iamthebarrow.nibtexa.recognition.BundledModel
+import io.github.iamthebarrow.nibtexa.recognition.DeviceMathModel
 import io.github.iamthebarrow.nibtexa.recognition.HandwritingPack
+import io.github.iamthebarrow.nibtexa.recognition.MathModel
 import io.github.iamthebarrow.nibtexa.recognition.MlKitTextSource
 import io.github.iamthebarrow.nibtexa.recognition.RecognizerSource
 import io.github.iamthebarrow.nibtexa.recognition.TextRecognizerSource
@@ -47,6 +49,8 @@ class NibTeXaApplication : Application() {
         val crashGuard: CrashGuard? = null,
         /** Show the introduction, and its tips, when the app opens for the first time (Phase 42). Off in tests of anything else. */
         val introduce: Boolean = false,
+        /** The math model on this device (Phase 46); null: the real one. */
+        val mathModel: MathModel? = null,
     )
 
     private var current: Services? = null
@@ -78,6 +82,8 @@ class NibTeXaApplication : Application() {
 
     /** The folder the recognition model is read from (outside the APK; see docs/guide/MODEL_SETUP.md). */
     fun modelDirectory(): File = File(getExternalFilesDir(MODELS_DIR) ?: File(filesDir, MODELS_DIR), TexTellerSource.MODEL_FOLDER)
+
+    val mathModel: MathModel get() = services.mathModel ?: DeviceMathModel(modelDirectory(), services.bundledModel)
 
     private val settings by lazy { getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE) }
 
